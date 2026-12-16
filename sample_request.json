@@ -1,0 +1,59 @@
+{
+  "storyboard": {
+    "project": {
+      "business_name": "Mana Skill"
+    },
+    "branding": {
+      "brand_color": "#2878A8",
+      "text_color": "#FFFFFF",
+      "cta": "ఇప్పుడే సంప్రదించండి"
+    },
+    "scenes": [
+      {
+        "purpose": "Hook",
+        "duration_seconds": 5,
+        "dialogue_te": "మీ వ్యాపారాన్ని మరింత మందికి పరిచయం చేయాలనుకుంటున్నారా?",
+        "subtitle_te": "మీ వ్యాపారాన్ని మరింత మందికి పరిచయం చేయాలనుకుంటున్నారా?",
+        "board": {
+          "headline": "మీ వ్యాపారానికి కొత్త గుర్తింపు",
+          "elements": [
+            {
+              "kind": "bullet",
+              "text": "తెలుగు వీడియో ప్రకటనలు"
+            }
+          ]
+        }
+      },
+      {
+        "purpose": "Solution",
+        "duration_seconds": 5,
+        "dialogue_te": "మీ ఉత్పత్తులు మరియు సేవలను ఆకర్షణీయంగా చూపించండి.",
+        "subtitle_te": "మీ ఉత్పత్తులు మరియు సేవలను ఆకర్షణీయంగా చూపించండి.",
+        "board": {
+          "headline": "మీ ప్రత్యేకతను చూపించండి",
+          "elements": [
+            {
+              "kind": "bullet",
+              "text": "మీ ఆఫర్లు మరియు వివరాలు"
+            }
+          ]
+        }
+      },
+      {
+        "purpose": "CTA",
+        "duration_seconds": 5,
+        "dialogue_te": "ఈరోజే మమ్మల్ని సంప్రదించండి.",
+        "subtitle_te": "ఈరోజే మమ్మల్ని సంప్రదించండి.",
+        "board": {
+          "headline": "ఈరోజే ప్రారంభించండి",
+          "elements": [
+            {
+              "kind": "bullet",
+              "text": "మరిన్ని వివరాలకు సంప్రదించండి"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
