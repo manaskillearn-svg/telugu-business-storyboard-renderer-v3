@@ -1,3 +1,4 @@
+
 FROM python:3.11-slim
 ENV PYTHONUNBUFFERED=1
 WORKDIR /app
@@ -11,4 +12,5 @@ COPY . .
 RUN mkdir -p /app/videos
 
 EXPOSE 8000
-CMD ["uvicorn","app:app","--host","0.0.0.0","--port","8000ENVOMVOMOM
+CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "8000"]
+
