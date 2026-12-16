@@ -1,4 +1,3 @@
-
 import os, uuid, shutil, subprocess
 from pathlib import Path
 from typing import Any
@@ -10,11 +9,12 @@ from gtts import gTTS
 
 BASE=Path(__file__).parent
 VIDEOS=Path(os.getenv("VIDEO_DIR", str(BASE/"videos"))); VIDEOS.mkdir(parents=True, exist_ok=True)
+PRESENTER_PATH=BASE/"assets"/"presenter.png"
 W,H=1080,1920
 FPS=30
 KEY=os.getenv("RENDERER_API_KEY","").strip()
 FONT_PATH="/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf"
-app=FastAPI(title="Telugu Business Storyboard Renderer",version="3.0.0")
+app=FastAPI(title="Telugu Business Storyboard Renderer",version="3.1.0")
 app.mount("/videos",StaticFiles(directory=str(VIDEOS)),name="videos")
 class Body(BaseModel):
     storyboard: dict[str,Any]
@@ -44,7 +44,7 @@ def centered(d,txt,y,f,fill,maxw=850):
         b=d.textbbox((0,0),line,font=f); d.text(((W-(b[2]-b[0]))//2,y),line,font=f,fill=fill)
         y += (b[3]-b[1])+14
 
-def presenter(d,cx,cy,accent):
+def presenter_fallback(d,cx,cy,accent):
     skin=(235,184,147); dark=(42,48,59)
     d.line((cx-25,cy+220,cx-40,cy+340),fill=dark,width=26)
     d.line((cx+25,cy+220,cx+42,cy+340),fill=dark,width=26)
@@ -60,7 +60,9 @@ def presenter(d,cx,cy,accent):
 
 def draw_scene(data,scene,i,total,path):
     brand=color(data.get("branding",{}).get("brand_color","#2878A8"))
-    bg=Image.new("RGB",(W,H),(241,245,248)); d=ImageDraw.Draw(bg)
+    # Subtle scene-to-scene background variation while preserving the brand palette.
+    tint=[(241,245,248),(237,244,249),(244,243,238),(238,246,244),(245,241,247)][i%5]
+    bg=Image.new("RGB",(W,H),tint); d=ImageDraw.Draw(bg)
     d.rectangle((0,1270,W,H),fill=(224,232,238))
     d.ellipse((760,130,1240,610),fill=tuple(min(255,x+65) for x in brand))
     business=data.get("project",{}).get("business_name","మీ వ్యాపారం")
@@ -77,7 +79,20 @@ def draw_scene(data,scene,i,total,path):
         d.rounded_rectangle((345,y,940,y+82),radius=18,fill=(241,245,248))
         d.ellipse((370,y+27,398,y+55),fill=brand)
         centered(d,txt,y+23,font(28),(42,52,65),490); y+=105
-    presenter(d,180,1050,brand)
+    if PRESENTER_PATH.exists():
+        try:
+            character=Image.open(PRESENTER_PATH).convert("RGBA")
+            bbox=character.getchannel("A").getbbox()
+            if bbox: character=character.crop(bbox)
+            target_h=850
+            target_w=max(1,int(character.width*target_h/character.height))
+            character=character.resize((target_w,target_h),Image.Resampling.LANCZOS)
+            bg.paste(character,(-25,650),character)
+        except Exception:
+            presenter_fallback(d,180,1050,brand)
+    else:
+        presenter_fallback(d,180,1050,brand)
+    d=ImageDraw.Draw(bg)
     sub=scene.get("subtitle_te") or scene.get("dialogue_te","")
     d.rounded_rectangle((55,1505,1025,1710),radius=30,fill=(24,32,44))
     centered(d,sub,1555,font(42),"white",860)
@@ -113,9 +128,9 @@ def render(data,work,out):
     return warnings
 
 @app.get("/")
-def home(): return {"service":"Telugu Business Storyboard Renderer","version":"3.0.0","docs":"/docs"}
+def home(): return {"service":"Telugu Business Storyboard Renderer","version":"3.1.0","docs":"/docs"}
 @app.get("/health")
-def health(): return {"ok":True,"service":"telugu-business-storyboard-renderer","version":"3.0.0","ffmpeg":bool(shutil.which("ffmpeg")),"telugu_font":Path(FONT_PATH).exists()}
+def health(): return {"ok":True,"service":"telugu-business-storyboard-renderer","version":"3.1.0","ffmpeg":bool(shutil.which("ffmpeg")),"telugu_font":Path(FONT_PATH).exists(),"presenter_asset":PRESENTER_PATH.exists()}
 @app.post("/render")
 def create(body:Body,x_renderer_key:str|None=Header(default=None)):
     if KEY and x_renderer_key!=KEY: raise HTTPException(401,"Invalid renderer key")
