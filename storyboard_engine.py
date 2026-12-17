@@ -19,7 +19,46 @@ BASE_URL = os.getenv(
 MODEL = os.getenv("LLM_MODEL", "auto")
 API_KEY = os.getenv("LLM_API_KEY", "").strip()
 
-VERSION = "3.3.1"
+VERSION = "3.3.4"
+
+TELUGU_SCRIPT = re.compile(r"[\u0C00-\u0C7F]")
+
+
+# --------------------------------------------------
+# ROMAN TELUGU TEXT PROTECTION
+# --------------------------------------------------
+
+def _has_telugu_script(value: str) -> bool:
+    return bool(TELUGU_SCRIPT.search(value))
+
+
+def _safe_visible_text(
+    value: Any,
+    replacement: str = "Mee business",
+) -> str:
+    """
+    Prevent Telugu Unicode characters from appearing
+    in visible video text.
+
+    This does not transliterate Telugu script.
+    If Telugu characters are detected, a safe replacement
+    is used instead.
+    """
+    text = str(value or "").strip()
+
+    if _has_telugu_script(text):
+        return replacement
+
+    return text
+
+
+def _safe_input(value: str, replacement: str) -> str:
+    text = str(value or "").strip()
+
+    if _has_telugu_script(text):
+        return replacement
+
+    return text
 
 
 # --------------------------------------------------
@@ -35,12 +74,60 @@ class StoryboardRequest(BaseModel):
     key_benefit: str = Field(default="", max_length=400)
     offer: str = Field(default="", max_length=200)
     location: str = Field(default="", max_length=150)
+
     call_to_action: str = Field(
-        default="మరిన్ని వివరాలకు సంప్రదించండి",
+        default="Ippude sampradinchandi",
         max_length=150,
     )
+
     brand_color: str = Field(default="#2878A8", max_length=7)
     language: str = Field(default="te", max_length=8)
+
+
+# --------------------------------------------------
+# PREPARE BUSINESS INFORMATION
+# --------------------------------------------------
+
+def _business_info(req: StoryboardRequest) -> dict[str, str]:
+
+    return {
+        "business_name": _safe_input(
+            req.business_name,
+            "Mee Business",
+        ),
+        "business_type": _safe_input(
+            req.business_type,
+            "Local business",
+        ),
+        "product": _safe_input(
+            req.product_or_service,
+            "Business services",
+        ) or _safe_input(req.business_type, "Business services"),
+        "target": _safe_input(
+            req.target_customer,
+            "Local customers",
+        ),
+        "problem": _safe_input(
+            req.customer_problem,
+            "Customers need a better solution",
+        ),
+        "benefit": _safe_input(
+            req.key_benefit,
+            "Simple and reliable service",
+        ),
+        "offer": _safe_input(
+            req.offer,
+            "",
+        ),
+        "location": _safe_input(
+            req.location,
+            "",
+        ),
+        "cta": _safe_input(
+            req.call_to_action,
+            "Ippude sampradinchandi",
+        ),
+    }
 
 
 # --------------------------------------------------
@@ -48,22 +135,19 @@ class StoryboardRequest(BaseModel):
 # --------------------------------------------------
 
 def _fallback(req: StoryboardRequest) -> dict[str, Any]:
-    name = req.business_name.strip()
-    product = req.product_or_service.strip() or req.business_type
-    problem = (
-        req.customer_problem.strip()
-        or "సరైన సేవను కనుగొనడంలో కస్టమర్ ఇబ్బంది పడుతున్నారు"
-    )
-    benefit = (
-        req.key_benefit.strip()
-        or "నమ్మకమైన సేవ, సులభమైన అనుభవం"
-    )
-    offer = req.offer.strip()
-    place = (
-        f" — {req.location.strip()}"
-        if req.location.strip()
-        else ""
-    )
+
+    info = _business_info(req)
+
+    name = info["business_name"]
+    product = info["product"]
+    business_type = info["business_type"]
+    problem = info["problem"]
+    benefit = info["benefit"]
+    offer = info["offer"]
+    place = info["location"]
+    cta = info["cta"]
+
+    location_text = f" in {place}" if place else ""
 
     scenes = [
         {
@@ -72,18 +156,24 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 4,
             "purpose": "Grab attention with a relatable customer moment",
             "visual_prompt": (
-                f"Illustrated customer noticing a need related to {product}. "
-                f"Expressive face, detailed everyday environment{place}."
+                f"Create a detailed illustrated scene showing a customer "
+                f"discovering a need related to {product}. "
+                f"Show an expressive face, natural body language, "
+                f"a detailed environment{location_text}. "
+                "Use an attractive foreground and background."
             ),
             "presenter_action": "presenter_turns_toward_customer_and_points",
             "camera": "slow_push_in",
             "transition": "quick_illustrated_reveal",
-            "dialogue_te": f"{name} గురించి మీకు తెలుసా?",
-            "subtitle_te": f"{name} — మీ అవసరానికి సరైన ఎంపిక",
+            "dialogue_te": (
+                f"Mee business gurinchi customers ki telusa? "
+                f"{name} tho parichayam avvandi!"
+            ),
+            "subtitle_te": f"{name} - Mee avasaraniki oka manchi choice",
             "board": {
                 "headline": name,
                 "elements": [
-                    {"text": req.business_type},
+                    {"text": business_type},
                     {"text": product},
                 ],
             },
@@ -94,17 +184,24 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 5,
             "purpose": "Show the customer's problem clearly",
             "visual_prompt": (
-                f"Illustrated customer experiencing this problem: {problem}. "
-                "Detailed environment, expressive emotions, clear storytelling."
+                f"Show a customer experiencing this problem: {problem}. "
+                "Use a different composition from the opening scene. "
+                "Show expressive emotions, natural gestures, "
+                "and a detailed everyday environment."
             ),
             "presenter_action": "presenter_explains_with_open_hand",
             "camera": "pan_right",
             "transition": "soft_wipe",
-            "dialogue_te": problem,
+            "dialogue_te": (
+                "Mee customers ee samasyani edurkontunnara? "
+                f"{problem}"
+            ),
             "subtitle_te": problem,
             "board": {
-                "headline": "మీ సమస్య ఏమిటి?",
-                "elements": [{"text": problem}],
+                "headline": "Mee customers samasya",
+                "elements": [
+                    {"text": problem},
+                ],
             },
         },
         {
@@ -113,19 +210,25 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 5,
             "purpose": "Introduce the business as the solution",
             "visual_prompt": (
-                f"Warm illustrated reveal of {name}, showing {product} "
-                f"in a believable business environment{place}."
+                f"Create a visually rich illustrated reveal of {name}. "
+                f"Show {product} in a believable business environment"
+                f"{location_text}. "
+                "Use a fresh camera composition, clear foreground, "
+                "and expressive presenter gesture."
             ),
             "presenter_action": "presenter_points_to_business",
             "camera": "gentle_push_in",
             "transition": "illustrated_pop",
-            "dialogue_te": f"దీనికి పరిష్కారం — {name}.",
-            "subtitle_te": f"పరిష్కారం: {name}",
+            "dialogue_te": (
+                f"Ee samasyaki oka manchi solution - {name}. "
+                f"Meeku andinche service: {product}."
+            ),
+            "subtitle_te": f"{name} - Mee kosam oka solution",
             "board": {
-                "headline": name,
+                "headline": "Mee solution",
                 "elements": [
+                    {"text": name},
                     {"text": product},
-                    {"text": req.location or "మీకు అందుబాటులో"},
                 ],
             },
         },
@@ -135,17 +238,22 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 5,
             "purpose": "Show a concrete customer benefit or offer",
             "visual_prompt": (
-                f"Illustrated happy customer receiving {product}. "
-                f"Show the benefit: {benefit}. "
-                "Use a distinct composition and environment."
+                f"Show a happy customer receiving {product}. "
+                f"Visually communicate this benefit: {benefit}. "
+                "Use a distinct environment, expressive characters, "
+                "and a positive atmosphere. "
+                "Do not show unsupported claims or fake statistics."
             ),
             "presenter_action": "presenter_smiles_and_gestures_to_benefit",
             "camera": "subtle_camera_drift",
             "transition": "match_cut",
-            "dialogue_te": benefit + (f". {offer}" if offer else "."),
+            "dialogue_te": (
+                f"{benefit}. "
+                + (f"{offer}." if offer else "Mee avasaraniki tagina service.")
+            ),
             "subtitle_te": benefit,
             "board": {
-                "headline": "మీకు కలిగే ప్రయోజనం",
+                "headline": "Meeku kalige prayojanam",
                 "elements": (
                     [{"text": benefit}]
                     + ([{"text": offer}] if offer else [])
@@ -158,19 +266,21 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 4,
             "purpose": "Finish with a clear next step",
             "visual_prompt": (
-                f"Bright illustrated closing scene featuring {name}. "
-                "Presenter invites the viewer to take action. "
-                "Clean professional business backdrop."
+                f"Create a bright, polished illustrated closing scene "
+                f"featuring {name}. "
+                "The presenter confidently invites the viewer to act. "
+                "Use a clean professional business backdrop, "
+                "strong visual hierarchy, and an attractive end card."
             ),
             "presenter_action": "presenter_invites_viewer",
             "camera": "slow_push_in",
             "transition": "clean_end_card",
-            "dialogue_te": req.call_to_action,
-            "subtitle_te": req.call_to_action,
+            "dialogue_te": f"{cta}! {name} ni ippude sampradinchandi.",
+            "subtitle_te": cta,
             "board": {
                 "headline": name,
                 "elements": [
-                    {"text": req.call_to_action},
+                    {"text": cta},
                 ],
             },
         },
@@ -183,13 +293,13 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         "fps": 30,
         "project": {
             "business_name": name,
-            "business_type": req.business_type,
+            "business_type": business_type,
             "product_or_service": product,
-            "target_customer": req.target_customer,
+            "target_customer": info["target"],
         },
         "branding": {
             "brand_color": req.brand_color,
-            "cta": req.call_to_action,
+            "cta": cta,
             "text_color": "#FFFFFF",
         },
         "presenter": {
@@ -205,6 +315,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
 # --------------------------------------------------
 
 def _extract_json(text: str) -> dict[str, Any]:
+
     if not isinstance(text, str):
         raise ValueError("Model response content is not text")
 
@@ -213,23 +324,22 @@ def _extract_json(text: str) -> dict[str, Any]:
     if not cleaned:
         raise ValueError("Model returned empty content")
 
-    # Remove Markdown code fences.
     cleaned = re.sub(
         r"^\s*```(?:json)?\s*",
         "",
         cleaned,
         flags=re.IGNORECASE,
     )
+
     cleaned = re.sub(r"\s*```\s*$", "", cleaned)
 
-    # First attempt: entire response is JSON.
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError:
         data = None
 
-    # Second attempt: find a JSON object inside surrounding text.
     if data is None:
+
         start = cleaned.find("{")
 
         if start < 0:
@@ -244,21 +354,28 @@ def _extract_json(text: str) -> dict[str, Any]:
         end = -1
 
         for index in range(start, len(cleaned)):
+
             char = cleaned[index]
 
             if in_string:
+
                 if escaped:
                     escaped = False
+
                 elif char == "\\":
                     escaped = True
+
                 elif char == '"':
                     in_string = False
+
                 continue
 
             if char == '"':
                 in_string = True
+
             elif char == "{":
                 depth += 1
+
             elif char == "}":
                 depth -= 1
 
@@ -274,32 +391,35 @@ def _extract_json(text: str) -> dict[str, Any]:
 
         try:
             data = json.loads(cleaned[start:end + 1])
+
         except json.JSONDecodeError as exc:
             raise ValueError(
                 f"Invalid JSON returned by model: {exc}. "
                 f"Response: {cleaned[:1200]}"
             )
 
-    # Handle a JSON-encoded string containing another JSON object.
     if isinstance(data, str):
+
         if data.strip() == cleaned:
             raise ValueError("Model returned a JSON string, not an object")
+
         return _extract_json(data)
 
     if not isinstance(data, dict):
         raise ValueError(
-            f"Expected JSON object, received {type(data).__name__}. "
-            f"Response: {cleaned[:1200]}"
+            f"Expected JSON object, received {type(data).__name__}"
         )
 
-    # Handle common wrapper formats.
     if isinstance(data.get("storyboard"), dict):
         return data["storyboard"]
 
     if isinstance(data.get("data"), dict):
+
         nested = data["data"]
+
         if isinstance(nested.get("storyboard"), dict):
             return nested["storyboard"]
+
         if isinstance(nested.get("scenes"), list):
             return nested
 
@@ -320,22 +440,28 @@ def _normalise(
     if not isinstance(scenes, list):
         raise ValueError("AI response does not contain a scenes list")
 
-    if not 3 <= len(scenes) <= 7:
-        raise ValueError("AI storyboard must contain 3 to 7 scenes")
+    if len(scenes) != 5:
+        raise ValueError("AI storyboard must contain exactly five scenes")
+
+    expected_types = [
+        "hook",
+        "problem",
+        "solution",
+        "benefit",
+        "cta",
+    ]
 
     clean_scenes = []
 
     for index, scene in enumerate(scenes):
+
         if not isinstance(scene, dict):
-            continue
+            raise ValueError(f"Scene {index + 1} is invalid")
 
         board = scene.get("board")
 
         if not isinstance(board, dict):
-            board = {
-                "headline": str(scene.get("purpose", "")),
-                "elements": [],
-            }
+            board = {}
 
         elements = board.get("elements", [])
 
@@ -352,21 +478,37 @@ def _normalise(
         clean_elements = []
 
         for item in elements[:4]:
+
             if isinstance(item, dict):
-                clean_elements.append({
-                    "text": str(item.get("text", "")),
-                })
+                raw_text = item.get("text", "")
             else:
-                clean_elements.append({
-                    "text": str(item),
-                })
+                raw_text = item
+
+            clean_elements.append({
+                "text": _safe_visible_text(
+                    raw_text,
+                    "Mee kosam",
+                ),
+            })
+
+        dialogue = _safe_visible_text(
+            scene.get("dialogue_te", ""),
+            "Mee business tho munduku vellandi!",
+        )
+
+        subtitle = _safe_visible_text(
+            scene.get("subtitle_te", "") or dialogue,
+            "Mee business tho munduku vellandi!",
+        )
+
+        headline = _safe_visible_text(
+            board.get("headline", ""),
+            "Mee Business",
+        )
 
         clean_scenes.append({
-            "id": str(
-                scene.get("id")
-                or f"scene_{index + 1:02d}"
-            ),
-            "type": str(scene.get("type") or "story"),
+            "id": f"scene_{index + 1:02d}",
+            "type": expected_types[index],
             "duration_seconds": duration,
             "purpose": str(scene.get("purpose") or ""),
             "visual_prompt": str(scene.get("visual_prompt") or ""),
@@ -380,24 +522,15 @@ def _normalise(
             "transition": str(
                 scene.get("transition") or "soft_wipe"
             ),
-            "dialogue_te": str(
-                scene.get("dialogue_te") or ""
-            ),
-            "subtitle_te": str(
-                scene.get("subtitle_te")
-                or scene.get("dialogue_te")
-                or ""
-            ),
+            "dialogue_te": dialogue,
+            "subtitle_te": subtitle,
             "board": {
-                "headline": str(board.get("headline") or ""),
+                "headline": headline,
                 "elements": clean_elements,
             },
         })
 
-    if len(clean_scenes) < 3:
-        raise ValueError(
-            "AI storyboard contained fewer than 3 valid scenes"
-        )
+    info = _business_info(req)
 
     return {
         "version": VERSION,
@@ -405,16 +538,14 @@ def _normalise(
         "format": "1080x1920",
         "fps": 30,
         "project": {
-            "business_name": req.business_name.strip(),
-            "business_type": req.business_type,
-            "product_or_service": (
-                req.product_or_service or req.business_type
-            ),
-            "target_customer": req.target_customer,
+            "business_name": info["business_name"],
+            "business_type": info["business_type"],
+            "product_or_service": info["product"],
+            "target_customer": info["target"],
         },
         "branding": {
             "brand_color": req.brand_color,
-            "cta": req.call_to_action,
+            "cta": info["cta"],
             "text_color": "#FFFFFF",
         },
         "presenter": {
@@ -431,71 +562,157 @@ def _normalise(
 
 def _ask_model(req: StoryboardRequest) -> dict[str, Any]:
 
+    info = _business_info(req)
+
     prompt = f"""
-You are directing a professional illustrated Telugu business advertisement.
+You are an expert advertising creative director,
+professional illustrated storyteller, and Roman Telugu scriptwriter.
 
 Create EXACTLY FIVE scenes in this order:
+
 1. hook
 2. problem
 3. solution
 4. benefit
 5. cta
 
+LANGUAGE REQUIREMENTS - VERY IMPORTANT:
+
+- All dialogue_te must be natural Roman Telugu.
+- All subtitle_te must be natural Roman Telugu.
+- All board.headline text must be natural Roman Telugu.
+- All board.elements text must be natural Roman Telugu.
+- Use English letters only for all visible video text.
+- NEVER use Telugu Unicode script characters.
+- Do not use Telugu script even for names or headings.
+- Keep visual_prompt in English.
+- Keep purpose and presenter_action in English.
+- Use conversational Telugu written using English letters.
+- Keep sentences short, clear, and easy to pronounce.
+
+Roman Telugu examples:
+
+"Mee business ni online lo grow cheyyandi!"
+"Customers ki ippudu oka manchi solution undi."
+"Mana service tho mee pani easy avuthundi."
+"Ippude mammalni sampradinchandi."
+
+VISUAL STORYTELLING REQUIREMENTS:
+
+- Use illustrated storytelling, not stick figures.
+- Create a polished professional business advertisement.
+- Use expressive characters and detailed environments.
+- Maintain one consistent presenter character.
+- Give every scene a different composition.
+- Show clear character actions and emotions.
+- Describe visual actions, not static presentation slides.
+- Use interesting foreground and background details.
+- Use a strong visual focal point in every scene.
+- Avoid repeating the same layout in every scene.
+- Make the visuals suitable for a vertical mobile video.
+- Do not invent business claims, prices, statistics, or guarantees.
+
+SCENE DIRECTION:
+
+HOOK:
+Create an attention-grabbing opening.
+Show a relatable customer situation.
+
+PROBLEM:
+Show the customer's real problem.
+Use a different environment and composition.
+
+SOLUTION:
+Introduce the business as a possible solution.
+Show the product or service clearly.
+
+BENEFIT:
+Show a believable customer benefit.
+Use positive expressions and a distinct composition.
+
+CTA:
+Create an attractive final advertisement scene.
+Make the next action clear.
+
+PRESENTER ACTION:
+
+Use meaningful actions such as:
+- presenter_turns_toward_customer_and_points
+- presenter_explains_with_open_hand
+- presenter_points_to_business
+- presenter_smiles_and_gestures_to_benefit
+- presenter_invites_viewer
+
+CAMERA:
+
+Use suitable camera directions such as:
+- slow_push_in
+- pan_right
+- gentle_push_in
+- subtle_camera_drift
+- slow_pull_out
+
+TRANSITIONS:
+
+Use suitable transitions such as:
+- quick_illustrated_reveal
+- soft_wipe
+- illustrated_pop
+- match_cut
+- clean_end_card
+
 OUTPUT REQUIREMENTS:
+
 - Return one valid JSON object only.
 - Do not use Markdown code fences.
 - Do not write explanations before or after JSON.
-- All dialogue_te and subtitle_te must be natural Telugu.
-- Do not leave English sentences untranslated.
-- Keep Telugu sentences short and conversational.
-- Do not invent business claims, prices or guarantees.
-- Use illustrated storytelling, not stick figures.
-- Use expressive characters and detailed environments.
-- Every scene must have a different composition.
-- Maintain one consistent presenter character.
-- Describe visual actions, not static presentation slides.
-- Use clear, specific visual prompts.
+- Include exactly five scenes.
+- Every scene must include all required fields.
+- Each duration must be between 3 and 8 seconds.
+- Board elements must be short.
+- Keep all visible text in Roman Telugu.
+- Do not put Telugu-script text anywhere in the JSON.
 
 JSON STRUCTURE:
+
 {{
   "scenes": [
     {{
       "id": "scene_01",
       "type": "hook",
       "duration_seconds": 4,
-      "purpose": "Scene purpose",
-      "visual_prompt": "Detailed illustration description",
-      "presenter_action": "presenter action",
+      "purpose": "Grab attention with a relatable customer moment",
+      "visual_prompt": "Detailed English illustration description",
+      "presenter_action": "presenter_turns_toward_customer_and_points",
       "camera": "slow_push_in",
       "transition": "quick_illustrated_reveal",
-      "dialogue_te": "సహజమైన తెలుగు మాటలు",
-      "subtitle_te": "తెలుగు సబ్‌టైటిల్",
+      "dialogue_te": "Mee business ni customers ki parichayam cheyyandi!",
+      "subtitle_te": "Mee business - Mee success",
       "board": {{
-        "headline": "చిన్న శీర్షిక",
+        "headline": "Mee Business",
         "elements": [
-          {{"text": "చిన్న వాక్యం"}}
+          {{"text": "Manchi service"}},
+          {{"text": "Mee kosam"}}
         ]
       }}
     }}
   ]
 }}
 
-Each duration must be between 3 and 8 seconds.
-Each scene must include all required fields.
-Board elements must be short.
-
 BUSINESS INFORMATION:
-Business name: {req.business_name}
-Business type: {req.business_type}
-Product or service: {req.product_or_service}
-Target customer: {req.target_customer}
-Customer problem: {req.customer_problem}
-Main benefit: {req.key_benefit}
-Offer: {req.offer}
-Location: {req.location}
-Call to action: {req.call_to_action}
 
-Language: Telugu
+Business name: {info["business_name"]}
+Business type: {info["business_type"]}
+Product or service: {info["product"]}
+Target customer: {info["target"]}
+Customer problem: {info["problem"]}
+Main benefit: {info["benefit"]}
+Offer: {info["offer"]}
+Location: {info["location"]}
+Call to action: {info["cta"]}
+
+Language: Roman Telugu
+Visible text alphabet: English letters only
 Visual style: Illustrated storytelling
 Video format: 1080x1920 vertical advertisement
 """
@@ -506,8 +723,10 @@ Video format: 1080x1920 vertical advertisement
             {
                 "role": "system",
                 "content": (
-                    "You are a professional Telugu advertising "
+                    "You are a professional Roman Telugu advertising "
                     "scriptwriter and storyboard director. "
+                    "All visible text must use Roman Telugu with English "
+                    "letters only. Never use Telugu Unicode script. "
                     "Return valid JSON only."
                 ),
             },
@@ -543,6 +762,7 @@ Video format: 1080x1920 vertical advertisement
         request,
         timeout=60,
     ) as response:
+
         response_text = response.read().decode(
             "utf-8",
             errors="replace",
@@ -574,6 +794,7 @@ Video format: 1080x1920 vertical advertisement
     content = message.get("content")
 
     if isinstance(content, list):
+
         content = "".join(
             str(part.get("text", ""))
             for part in content
@@ -597,6 +818,7 @@ Video format: 1080x1920 vertical advertisement
 def create_storyboard(req: StoryboardRequest):
 
     try:
+
         generated = _ask_model(req)
         storyboard = _normalise(generated, req)
 
