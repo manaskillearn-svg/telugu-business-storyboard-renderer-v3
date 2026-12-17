@@ -603,6 +603,7 @@ def _probe_audio_seconds(path: Path) -> float:
 
 
 def _save_neural_voice(text: str, path: Path, scene_type: str):
+    """Generate the required Telugu neural voice, retrying transient WebSocket failures."""
     rates = {"hook": "+4%", "problem": "-3%", "solution": "-1%", "benefit": "+3%", "cta": "-2%"}
     command = [
         sys.executable, "-m", "edge_tts",
@@ -614,12 +615,35 @@ def _save_neural_voice(text: str, path: Path, scene_type: str):
         "--volume", "+0%",
     ]
     print(f"NEURAL_TTS_START voice={TTS_VOICE} scene={scene_type}", flush=True)
-    result = subprocess.run(command, capture_output=True, text=True, timeout=40)
-    if result.returncode:
-        raise RuntimeError((result.stderr or result.stdout or "edge-tts returned non-zero")[-700:])
-    if not path.exists() or path.stat().st_size <= 1000:
-        raise RuntimeError("edge-tts produced no usable audio file")
-    print(f"NEURAL_TTS_OK scene={scene_type} bytes={path.stat().st_size}", flush=True)
+    last_error = "edge-tts did not complete"
+    # Edge TTS uses a remote WebSocket. Temporary disconnects are common enough
+    # that one failure must not discard the entire multi-scene render.
+    for attempt in range(1, 5):
+        path.unlink(missing_ok=True)
+        try:
+            result = subprocess.run(
+                command, capture_output=True, text=True, timeout=60, check=False
+            )
+            if result.returncode == 0 and path.exists() and path.stat().st_size > 1000:
+                print(
+                    f"NEURAL_TTS_OK scene={scene_type} attempt={attempt} bytes={path.stat().st_size}",
+                    flush=True,
+                )
+                return
+            last_error = (result.stderr or result.stdout or "edge-tts returned no usable audio")[-900:]
+        except subprocess.TimeoutExpired as exc:
+            last_error = f"edge-tts timed out after 60 seconds: {str(exc)[:300]}"
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}: {str(exc)[:500]}"
+        path.unlink(missing_ok=True)
+        print(
+            f"NEURAL_TTS_RETRY scene={scene_type} attempt={attempt}/4 error={last_error[-350:]}",
+            flush=True,
+        )
+        if attempt < 4:
+            import time
+            time.sleep(1.5 * (2 ** (attempt - 1)))
+    raise RuntimeError(f"Telugu neural TTS failed after 4 attempts: {last_error[-700:]}")
 
 
 def _generate_voice(scene: dict[str, Any], mp3: Path) -> tuple[bool, str | None]:
