@@ -25,7 +25,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.6.0"
+VERSION = "3.7.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
@@ -287,57 +287,81 @@ def scene_art(canvas, scene, index, brand):
 
 
 def draw_scene(data, scene, index, total, path):
-    brand=rgb(data.get("branding",{}).get("brand_color","#2878A8"))
-    typ=str(scene.get("type","general")).lower()
-    palettes={"hook":((13,30,58),(37,91,128)),"problem":((46,42,66),(111,73,91)),"solution":((17,74,91),(45,133,139)),"benefit":((30,76,67),(110,157,111)),"cta":((20,55,90),(65,130,165))}
-    canvas=gradient(*palettes.get(typ,((28,48,70),(75,110,130))))
-    d=ImageDraw.Draw(canvas,"RGBA")
-    for i in range(16):
-        x=50+(i*173+(index+1)*97)%970
-        y=180+(i*251+(index+1)*131)%1250
-        d.ellipse((x-6,y-6,x+6,y+6),fill=(*tuple(min(255,c+65) for c in brand),130))
-    # v3.6: Distinct scene-specific illustration sits behind the safe text panels.
+    """Premium, mascot-free scene layout with one clear message hierarchy."""
+    brand = rgb(data.get("branding", {}).get("brand_color", "#2878A8"))
+    typ = str(scene.get("type", "general")).lower()
+    palettes = {
+        "hook": ((9, 24, 48), (28, 83, 119)),
+        "problem": ((39, 31, 55), (103, 58, 76)),
+        "solution": ((10, 59, 72), (36, 124, 132)),
+        "benefit": ((22, 65, 53), (84, 139, 94)),
+        "cta": ((12, 39, 72), (42, 105, 148)),
+    }
+    canvas = gradient(*palettes.get(typ, ((22, 39, 59), (65, 101, 125))))
+    d = ImageDraw.Draw(canvas, "RGBA")
+
+    # Restrained ambient detail; no random glyphs or pseudo-copy.
+    for i in range(12):
+        x = (i * 197 + 83) % W
+        y = 230 + (i * 263) % 1260
+        r = 5 + (i % 3) * 3
+        d.ellipse((x-r, y-r, x+r, y+r), fill=(*brand, 75))
+
+    # Scene-specific artwork is the hero, not a background behind a mascot.
     scene_art(canvas, scene, index, brand)
-    d=ImageDraw.Draw(canvas,"RGBA")
-    rounded(d,(42,42,1038,145),28,(10,20,34,205))
-    business=roman_only(data.get("project",{}).get("business_name","Mana Skill"))[:36]
-    d.text((78,70),business,font=font(38),fill="white")
-    rounded(d,(835,65,1000,122),18,(*brand,255))
-    d.text((855,76),f"{index+1:02d}/{total:02d}",font=font(28),fill="white")
+    d = ImageDraw.Draw(canvas, "RGBA")
 
-    # Dedicated text-safe right column; presenter stays in the left column.
-    board=scene.get("board",{}) or {}
-    headline=roman_only(board.get("headline") or scene.get("purpose") or "")
-    if headline:
-        rounded(d,(500,285,1030,475),30,(8,20,35,220),outline=(*brand,255),width=4)
-        lines=wrap(d,headline,font(42),470,3)
-        yy=315
-        for line in lines:
-            d.text((525,yy),line,font=font(42),fill="white")
-            yy+=55
-    y=510
-    for item in (board.get("elements",[]) or [])[:3]:
-        label=roman_only(item.get("text","") if isinstance(item,dict) else item)
-        if not label:
-            continue
-        rounded(d,(510,y,1020,y+112),22,(255,255,255,240))
-        d.ellipse((535,y+39,565,y+69),fill=(*brand,255))
-        lines=wrap(d,label,font(27),410,2)
-        ty=y+(18 if len(lines)>1 else 39)
-        for line in lines:
-            d.text((590,ty),line,font=font(27),fill=(27,42,55,255))
-            ty+=36
-        y+=125
+    # Header and progress marker.
+    rounded(d, (48, 42, 1032, 132), 26, (5, 15, 29, 205))
+    business = roman_only(data.get("project", {}).get("business_name", "Mana Skill"))[:32]
+    d.text((82, 65), business, font=font(36), fill="white")
+    rounded(d, (850, 65, 998, 111), 16, (*brand, 255))
+    d.text((871, 72), f"{index+1:02d} / {total:02d}", font=font(23), fill="white")
 
-    subtitle=roman_only(scene.get("subtitle_te") or scene.get("dialogue_te") or "")
-    rounded(d,(55,1485,1025,1685),30,(8,17,29,230))
-    centered(d,subtitle,1535,font(42),"white",880)
-    # One CTA only, reserved for the final scene. Earlier scenes use subtitle alone.
+    board = scene.get("board", {}) or {}
+    headline = roman_only(board.get("headline") or scene.get("purpose") or "")
+    # One headline panel; no competing right-column stack.
+    rounded(d, (64, 190, 1016, 445), 34, (5, 17, 31, 222), outline=(*brand, 230), width=3)
+    lines = wrap(d, headline, font(52), 850, 3) if headline else []
+    yy = 242 if len(lines) == 1 else 215
+    for line in lines:
+        b = d.textbbox((0, 0), line, font=font(52))
+        d.text(((W-(b[2]-b[0]))//2, yy), line, font=font(52), fill="white")
+        yy += 66
+
+    # Compact supporting points in one aligned row, maximum two.
+    elements = []
+    for item in (board.get("elements", []) or [])[:2]:
+        label = roman_only(item.get("text", "") if isinstance(item, dict) else item)
+        if label:
+            elements.append(label)
+    if elements:
+        card_y = 1290
+        card_w = 440 if len(elements) == 2 else 900
+        gap = 24
+        total_w = len(elements) * card_w + (len(elements)-1) * gap
+        x0 = (W-total_w)//2
+        for n, label in enumerate(elements):
+            x = x0 + n*(card_w+gap)
+            rounded(d, (x, card_y, x+card_w, card_y+112), 24, (247, 250, 252, 245))
+            d.ellipse((x+22, card_y+39, x+54, card_y+71), fill=(*brand, 255))
+            lines = wrap(d, label, font(25), card_w-100, 2)
+            ty = card_y + (22 if len(lines)>1 else 40)
+            for line in lines:
+                d.text((x+76, ty), line, font=font(25), fill=(24, 42, 57, 255))
+                ty += 34
+
+    # Subtitle band appears once, with generous safe margins.
+    subtitle = roman_only(scene.get("subtitle_te") or scene.get("dialogue_te") or "")
+    rounded(d, (64, 1460, 1016, 1665), 30, (4, 14, 26, 232))
+    centered(d, subtitle, 1510, font(40), "white", 850)
+
+    # Exactly one CTA, only on the final scene.
     if typ == "cta":
-        cta=roman_only(data.get("branding",{}).get("cta","Ippude modalu pettandi"))
-        rounded(d,(135,1740,945,1855),28,(*brand,255))
-        centered(d,cta,1775,font(34),rgb(data.get("branding",{}).get("text_color","#FFFFFF"),(255,255,255)),740)
-    canvas.convert("RGB").save(path,quality=95)
+        cta = roman_only(data.get("branding", {}).get("cta", "Ippude modalu pettandi"))
+        rounded(d, (160, 1730, 920, 1855), 32, (*brand, 255))
+        centered(d, cta, 1770, font(36), rgb(data.get("branding", {}).get("text_color", "#FFFFFF"), (255,255,255)), 690)
+    canvas.convert("RGB").save(path, quality=95)
 
 
 def camera_filter(scene, frames):
@@ -396,57 +420,53 @@ def join_with_transitions(clips, durations, output, warnings):
 
 
 def render(data, work, output):
-    scenes=data.get("scenes",[])
-    if not 3<=len(scenes)<=10:
+    scenes = data.get("scenes", [])
+    if not 3 <= len(scenes) <= 10:
         raise ValueError("Provide 3 to 10 storyboard scenes.")
     if not shutil.which("ffmpeg"):
         raise RuntimeError("FFmpeg is missing.")
-    clips=[]
-    durations=[]
-    warnings=[]
-    for i,scene in enumerate(scenes):
-        duration=max(2,min(15,float(scene.get("duration_seconds",5))))
-        png=work/f"scene_{i}.png"
-        gif=work/f"presenter_{i}.gif"
-        mp3=work/f"scene_{i}.mp3"
-        mp4=work/f"scene_{i}.mp4"
-        draw_scene(data,scene,i,len(scenes),png)
-        make_presenter_gif(gif,str(scene.get("type","general")).lower())
-        voice=False
+    clips, durations, warnings = [], [], []
+    for i, scene in enumerate(scenes):
+        duration = max(2, min(15, float(scene.get("duration_seconds", 5))))
+        png = work / f"scene_{i}.png"
+        mp3 = work / f"scene_{i}.mp3"
+        mp4 = work / f"scene_{i}.mp4"
+        draw_scene(data, scene, i, len(scenes), png)
+        voice = False
         try:
-            dialogue=roman_only(scene.get("dialogue_te"))
+            dialogue = roman_only(scene.get("dialogue_te"))
             if dialogue:
-                gTTS(text=dialogue,lang=TTS_LANG).save(str(mp3))
-                voice=mp3.exists() and mp3.stat().st_size>1000
+                gTTS(text=dialogue, lang=TTS_LANG).save(str(mp3))
+                voice = mp3.exists() and mp3.stat().st_size > 1000
         except Exception as exc:
             warnings.append(f"Scene {i+1}: voiceover unavailable ({type(exc).__name__}); silent audio used.")
-        frames=max(1,int(duration*FPS))
-        vf=camera_filter(scene,frames)
-        fade_out=max(0.0,duration-0.18)
-        visual_fade=f"fade=t=in:st=0:d=0.16,fade=t=out:st={fade_out:.3f}:d=0.18"
-        audio_fade=f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out:.3f}:d=0.18"
-        # Input 0 = background still, 1 = looping transparent animated presenter.
+        frames = max(1, int(duration * FPS))
+        vf = camera_filter(scene, frames)
+        fade_out = max(0.0, duration - 0.18)
+        visual_fade = f"fade=t=in:st=0:d=0.16,fade=t=out:st={fade_out:.3f}:d=0.18,format=yuv420p"
+        audio_fade = f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out:.3f}:d=0.18"
         if voice:
-            cmd=[
-                "ffmpeg","-y","-loop","1","-i",str(png),"-ignore_loop","0","-i",str(gif),"-i",str(mp3),
-                "-filter_complex",f"[0:v]{vf}[bg];[1:v]scale=390:-1[char];[bg][char]overlay=x=45:y=650:shortest=1,{visual_fade},format=yuv420p[v]",
-                "-map","[v]","-map","2:a","-af",f"{audio_fade},apad,atrim=0:{duration}","-t",str(duration),
-                "-r",str(FPS),"-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",
-                "-c:a","aac","-b:a","128k","-shortest",str(mp4)
+            cmd = [
+                "ffmpeg", "-y", "-loop", "1", "-i", str(png), "-i", str(mp3),
+                "-vf", f"{vf},{visual_fade}", "-map", "0:v", "-map", "1:a",
+                "-af", f"{audio_fade},apad,atrim=0:{duration}", "-t", str(duration),
+                "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
+                "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+                "-shortest", str(mp4)
             ]
         else:
-            cmd=[
-                "ffmpeg","-y","-loop","1","-i",str(png),"-ignore_loop","0","-i",str(gif),
-                "-f","lavfi","-i","anullsrc=channel_layout=stereo:sample_rate=44100",
-                "-filter_complex",f"[0:v]{vf}[bg];[1:v]scale=390:-1[char];[bg][char]overlay=x=45:y=650:shortest=1,{visual_fade},format=yuv420p[v]",
-                "-map","[v]","-map","2:a","-af",audio_fade,"-t",str(duration),"-r",str(FPS),
-                "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",
-                "-c:a","aac","-shortest",str(mp4)
+            cmd = [
+                "ffmpeg", "-y", "-loop", "1", "-i", str(png),
+                "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
+                "-vf", f"{vf},{visual_fade}", "-map", "0:v", "-map", "1:a",
+                "-af", audio_fade, "-t", str(duration), "-r", str(FPS),
+                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-shortest", str(mp4)
             ]
         call(cmd)
         clips.append(mp4)
         durations.append(duration)
-    join_with_transitions(clips,durations,output,warnings)
+    join_with_transitions(clips, durations, output, warnings)
     return warnings
 
 
@@ -465,7 +485,7 @@ def health():
         "telugu_font":bool(TELUGU_FONT_PATH),
         "roman_font":bool(FONT_PATH),
         "presenter_asset":PRESENTER_PATH.exists(),
-        "procedural_presenter":True,
+        "procedural_presenter":False,\n        "mascot_free_visuals":True,
         "storyboard_endpoint":True
     }
 
