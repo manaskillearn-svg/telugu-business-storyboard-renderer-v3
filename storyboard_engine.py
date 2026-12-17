@@ -16,7 +16,7 @@ BASE_URL = os.getenv(
     "https://freellmapi-production-09711efb.up.railway.app/v1",
 ).rstrip("/")
 
-MODEL = os.getenv("LLM_MODEL", "freellmapi/auto")
+MODEL = os.getenv("LLM_MODEL", "auto")
 API_KEY = os.getenv("LLM_API_KEY", "").strip()
 
 
