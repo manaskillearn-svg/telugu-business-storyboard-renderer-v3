@@ -27,7 +27,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.16.0"
+VERSION = "3.16.1"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -520,24 +520,29 @@ def call(cmd):
     print("FFMPEG_DONE " + str(cmd[-1]), flush=True)
 
 def join_with_transitions(clips, durations, output, warnings):
-    """Join already-faded scenes cleanly; per-scene fades create gentle transitions."""
-    graph = []
-    for i in range(len(clips)):
-        graph.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}]")
-        graph.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
-    inputs = "".join(f"[v{i}][a{i}]" for i in range(len(clips)))
-    graph.append(f"{inputs}concat=n={len(clips)}:v=1:a=1[outv][outa]")
-    cmd = ["ffmpeg", "-y"]
+    """Join scene MP4s without a second full-resolution encode.
+
+    Every scene is already encoded with the same H.264/AAC settings. The concat
+    demuxer can therefore stream-copy the compatible streams, avoiding the
+    expensive second 1080x1920 encode that exceeded Railway's render budget.
+    """
+    if not clips:
+        raise ValueError("No scene clips were provided for concatenation.")
+    list_path = Path(output).with_suffix(".concat.txt")
+    lines = []
     for clip in clips:
-        cmd.extend(["-i", str(clip)])
-    cmd.extend([
-        "-filter_complex", ";".join(graph),
-        "-map", "[outv]", "-map", "[outa]",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
-        "-movflags", "+faststart", str(output)
-    ])
-    call(cmd)
+        # ffconcat single-quoted paths escape embedded apostrophes safely.
+        value = str(Path(clip).resolve()).replace("'", "'\\''")
+        lines.append("file '" + value + "'")
+    list_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    cmd = [
+        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_path),
+        "-c", "copy", "-movflags", "+faststart", str(output)
+    ]
+    try:
+        call(cmd)
+    finally:
+        list_path.unlink(missing_ok=True)
 
 
 def _probe_audio_seconds(path: Path) -> float:
@@ -837,7 +842,7 @@ def _batch_storyboard(name, business_type, product, customer, color, scenes):
 
 BATCH_JOBS = {
     "cafe": {
-        "id": "v316-topic-batch-cafe-20261217",
+        "id": "v3161-topic-batch-cafe-20261217",
         "data": _batch_storyboard("Mana Cafe", "restaurant", "Fresh coffee, tea and snacks",
             "College students and local families", "#A65B35", [
             _batch_scene("hook",9,"Invite nearby customers into a welcoming cafe","Warm Indian cafe, barista preparing steaming filter coffee, inviting counter and customers entering","Coffee break kosam manchi place kosam chustunnara? Mana Cafe ki randi!","కాఫీ తాగడానికి మంచి ప్రదేశం కోసం చూస్తున్నారా? మన కేఫ్‌కు రండి!","Mee coffee break ki perfect place",["Fresh coffee","Cozy cafe"]),
@@ -848,7 +853,7 @@ BATCH_JOBS = {
         ])
     },
     "academy": {
-        "id": "v316-topic-batch-academy-20261217",
+        "id": "v3161-topic-batch-academy-20261217",
         "data": _batch_storyboard("Mana Academy", "education", "MPC subject coaching and study guidance",
             "Intermediate students and parents", "#256F9A", [
             _batch_scene("hook",9,"Address students who want structured study support","Intermediate student studying MPC books with a supportive mentor in a bright classroom","Intermediate subjects ni confidence tho nerchukovalani anukuntunnara? Mana Academy ni parichayam chesukondi.","ఇంటర్మీడియట్ సబ్జెక్టులను నమ్మకంగా నేర్చుకోవాలనుకుంటున్నారా? మన అకాడమీని పరిచయం చేసుకోండి!","Build your study confidence",["MPC guidance","Student support"]),
@@ -859,7 +864,7 @@ BATCH_JOBS = {
         ])
     },
     "fashion": {
-        "id": "v316-topic-batch-fashion-20261217",
+        "id": "v3161-topic-batch-fashion-20261217",
         "data": _batch_storyboard("Siri Fashion Studio", "retail clothing boutique", "Sarees, ethnic wear and custom styling",
             "Women and families shopping for occasions", "#8B4F7D", [
             _batch_scene("hook",9,"Catch attention with occasion wear discovery","Indian woman browsing elegant sarees in boutique with vibrant textile displays and magenta gold palette","Special occasion kosam beautiful outfit kosam search chestunnara? Siri Fashion Studio ki welcome!","ప్రత్యేక సందర్భం కోసం అందమైన దుస్తులు వెతుకుతున్నారా? సిరి ఫ్యాషన్ స్టూడియోకు స్వాగతం!","Find your occasion style",["Sarees","Ethnic wear"]),
