@@ -27,7 +27,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.10.0"
+VERSION = "3.11.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -790,3 +790,114 @@ def render_status(job_id: str):
         with JOBS_LOCK:
             JOBS[job_id] = dict(job)
     return dict(job)
+
+
+# One-time authenticated batch trigger for rendering sample business reels.
+def _batch_scene(kind, duration, purpose, visual, roman, telugu, headline, items):
+    return {
+        "type": kind, "duration_seconds": duration, "purpose": purpose,
+        "visual_prompt": visual, "presenter_action": "presenter_explains_with_open_hand",
+        "camera": "slow_push_in" if kind in ("hook", "cta") else "gentle_push_in",
+        "transition": {"hook":"quick_illustrated_reveal","problem":"soft_wipe","solution":"illustrated_pop","benefit":"match_cut","cta":"clean_end_card"}[kind],
+        "dialogue_te": roman, "dialogue_voice_te": telugu, "subtitle_te": roman,
+        "board": {"headline": headline, "elements": [{"text": x} for x in items]},
+    }
+
+
+def _batch_storyboard(name, business_type, product, customer, color, scenes):
+    return {
+        "version": VERSION, "style": "illustrated_storytelling", "format": "1080x1920", "fps": 30,
+        "project": {"business_name": name, "business_type": business_type,
+                    "product_or_service": product, "target_customer": customer},
+        "branding": {"brand_color": color, "cta": "Ippude sampradinchandi", "text_color": "#FFFFFF"},
+        "presenter": {"id": "main_presenter", "consistent": True},
+        "scenes": scenes,
+    }
+
+
+BATCH_JOBS = {
+    "cafe": {
+        "id": "topic-batch-cafe-20261217",
+        "data": _batch_storyboard("Mana Cafe", "restaurant", "Fresh coffee, tea and snacks",
+            "College students and local families", "#A65B35", [
+            _batch_scene("hook",9,"Invite nearby customers into a welcoming cafe","Warm Indian cafe, barista preparing steaming filter coffee, inviting counter and customers entering","Coffee break kosam manchi place kosam chustunnara? Mana Cafe ki randi!","కాఫీ తాగడానికి మంచి ప్రదేశం కోసం చూస్తున్నారా? మన కేఫ్‌కు రండి!","Mee coffee break ki perfect place",["Fresh coffee","Cozy cafe"]),
+            _batch_scene("problem",11,"Show the need for a comfortable break","Tired student and office worker on a crowded street noticing a calm cafe","Busy day madhyalo konchem relax avvali anipistunda? Bayata rush nundi break teesukondi.","బిజీ రోజులో కాస్త విశ్రాంతి కావాలనిపిస్తోందా? బయట రద్దీ నుంచి చిన్న విరామం తీసుకోండి.","A small break matters",["Relax","Refresh"]),
+            _batch_scene("solution",11,"Show coffee and snacks prepared fresh","Barista pouring hot filter coffee and serving fresh snacks on a clean table, detailed cafe interior","Mana Cafe lo coffee, tea mariyu tasty snacks tho mee break ni enjoy cheyyandi.","మన కేఫ్‌లో కాఫీ, టీ మరియు రుచికరమైన స్నాక్స్‌తో మీ విరామాన్ని ఆస్వాదించండి.","Coffee and snacks",["Coffee","Tea","Snacks"]),
+            _batch_scene("benefit",12,"Show a friendly place to meet and recharge","Two college friends chatting over coffee at a bright table, relaxed expressions, welcoming cafe","Friends tho kalavadaniki, konchem work cheyadaniki, leda peaceful ga time spend cheyadaniki idi manchi place.","స్నేహితులతో కలవడానికి, కొంచెం పని చేసుకోవడానికి లేదా ప్రశాంతంగా సమయం గడపడానికి ఇది మంచి ప్రదేశం.","Your friendly neighbourhood cafe",["Meet friends","Take a break"]),
+            _batch_scene("cta",10,"Invite viewers to visit","Polished cafe closing shot with coffee cup, snack plate, warm signage and inviting entrance","Ee roje Mana Cafe ni visit cheyyandi. Mee coffee break ni special ga marchukondi!","ఈరోజే మన కేఫ్‌ను సందర్శించండి. మీ కాఫీ విరామాన్ని ప్రత్యేకంగా మార్చుకోండి!","Visit Mana Cafe",["Come in today"]),
+        ])
+    },
+    "academy": {
+        "id": "topic-batch-academy-20261217",
+        "data": _batch_storyboard("Mana Academy", "education", "MPC subject coaching and study guidance",
+            "Intermediate students and parents", "#256F9A", [
+            _batch_scene("hook",9,"Address students who want structured study support","Intermediate student studying MPC books with a supportive mentor in a bright classroom","Intermediate subjects ni confidence tho nerchukovalani anukuntunnara? Mana Academy ni parichayam chesukondi.","ఇంటర్మీడియట్ సబ్జెక్టులను నమ్మకంగా నేర్చుకోవాలనుకుంటున్నారా? మన అకాడమీని పరిచయం చేసుకోండి!","Build your study confidence",["MPC guidance","Student support"]),
+            _batch_scene("problem",11,"Show common study challenges","Student overwhelmed by maths physics chemistry notes while teacher helps organise a study plan","Maths, Physics, Chemistry topics ardham chesukovadam konnisarlu kastam avuthundi. Proper guidance mukhyam.","గణితం, భౌతికశాస్త్రం, రసాయనశాస్త్రం అర్థం చేసుకోవడం కొన్నిసార్లు కష్టమవుతుంది. సరైన మార్గదర్శకం ముఖ్యం.","Study challenges are real",["Doubts","Study planning"]),
+            _batch_scene("solution",11,"Show guided lessons and doubt clearing","Teacher explaining algebra and physics diagram on classroom board as students ask questions","Mana Academy lo subject concepts, practice mariyu doubts clarification pai focus chestam.","మన అకాడమీలో సబ్జెక్ట్ భావనలు, సాధన మరియు సందేహాల నివృత్తిపై దృష్టి పెడతాం.","Learn step by step",["Concept clarity","Practice","Doubt support"]),
+            _batch_scene("benefit",12,"Show consistent study habits","Student following a weekly timetable, solving practice questions, teacher giving feedback","Regular practice mariyu clear study plan tho mee preparation ni better ga organise chesukovachu.","నిరంతర సాధన మరియు స్పష్టమైన చదువు ప్రణాళికతో మీ సన్నద్ధతను మెరుగ్గా నిర్వహించుకోవచ్చు.","A stronger study routine",["Plan","Practice","Progress"]),
+            _batch_scene("cta",10,"Invite students and parents to enquire","Confident student speaking with teacher at academy entrance and welcoming classroom","Course details mariyu timings kosam Mana Academy ni sampradinchandi. Mee learning journey ni start cheyyandi!","కోర్సు వివరాలు మరియు సమయాల కోసం మన అకాడమీని సంప్రదించండి. మీ అభ్యాస ప్రయాణాన్ని ప్రారంభించండి!","Talk to Mana Academy",["Enquire today"]),
+        ])
+    },
+    "fashion": {
+        "id": "topic-batch-fashion-20261217",
+        "data": _batch_storyboard("Siri Fashion Studio", "retail clothing boutique", "Sarees, ethnic wear and custom styling",
+            "Women and families shopping for occasions", "#8B4F7D", [
+            _batch_scene("hook",9,"Catch attention with occasion wear discovery","Indian woman browsing elegant sarees in boutique with vibrant textile displays and magenta gold palette","Special occasion kosam beautiful outfit kosam search chestunnara? Siri Fashion Studio ki welcome!","ప్రత్యేక సందర్భం కోసం అందమైన దుస్తులు వెతుకుతున్నారా? సిరి ఫ్యాషన్ స్టూడియోకు స్వాగతం!","Find your occasion style",["Sarees","Ethnic wear"]),
+            _batch_scene("problem",11,"Show difficulty choosing the right outfit","Customer comparing outfits and colours for family celebration as stylist listens","Function ki outfit select cheyadam lo confusion vastunda? Mee style mariyu comfort rendu important.","ఫంక్షన్‌కు దుస్తులు ఎంచుకోవడంలో సందేహంగా ఉందా? మీ స్టైల్ మరియు సౌకర్యం రెండూ ముఖ్యం.","Style should feel like you",["Colour choices","Comfort"]),
+            _batch_scene("solution",11,"Show boutique collection and styling help","Beautiful saree racks, folded ethnic wear, stylist helping customer choose fabric and colour","Siri Fashion Studio lo sarees, ethnic wear mariyu mee choice ki tagina styling options chudandi.","సిరి ఫ్యాషన్ స్టూడియోలో చీరలు, ఎత్నిక్ దుస్తులు మరియు మీ అభిరుచికి తగిన స్టైలింగ్ ఎంపికలు చూడండి.","Explore the collection",["Sarees","Ethnic styles","Styling"]),
+            _batch_scene("benefit",12,"Show customer feeling confident in chosen outfit","Happy customer admiring her selected outfit in boutique mirror, family member smiling","Mee occasion ki suit ayye look ni choose chesukondi. Mee personal style ni confidence tho express cheyyandi.","మీ సందర్భానికి సరిపోయే రూపాన్ని ఎంచుకోండి. మీ వ్యక్తిగత శైలిని ఆత్మవిశ్వాసంతో వ్యక్తపరచండి.","Your style, your choice",["Personal style","Occasion ready"]),
+            _batch_scene("cta",10,"Invite customers to browse the store","Polished boutique end card with elegant saree display, shopping bags and welcoming studio entrance","Mee next shopping kosam Siri Fashion Studio ni visit cheyyandi. Collection chudataniki ee roje randi!","మీ తదుపరి షాపింగ్ కోసం సిరి ఫ్యాషన్ స్టూడియోను సందర్శించండి. కలెక్షన్ చూడటానికి ఈరోజే రండి!","Visit Siri Fashion Studio",["Explore today"]),
+        ])
+    },
+}
+
+
+@app.post("/internal/topic-batch-trigger")
+def trigger_topic_batch(token: str):
+    expected = os.getenv("DEMO_BATCH_TOKEN", "")
+    if not expected or token != expected:
+        raise HTTPException(403, "Forbidden")
+    queued = []
+    for topic, item in BATCH_JOBS.items():
+        job = item["id"]
+        output = VIDEOS / f"{job}.mp4"
+        with JOBS_LOCK:
+            existing = JOBS.get(job)
+            if existing and existing.get("status") in ("queued", "processing", "completed"):
+                queued.append({"topic": topic, "job_id": job, "status": existing.get("status")})
+                continue
+            JOBS[job] = {"job_id": job, "status": "queued", "video_url": None, "warnings": []}
+            save_job(job, dict(JOBS[job]))
+        work = Path("/tmp") / job
+        work.mkdir(parents=True, exist_ok=True)
+        JOB_POOL.submit(run_render_job, job, item["data"], work, output)
+        queued.append({"topic": topic, "job_id": job, "status": "queued"})
+    return {"ok": True, "jobs": queued}
+
+
+@app.get("/internal/topic-batch-status")
+def topic_batch_status(token: str):
+    expected = os.getenv("DEMO_BATCH_TOKEN", "")
+    if not expected or token != expected:
+        raise HTTPException(403, "Forbidden")
+    items = []
+    for topic, item in BATCH_JOBS.items():
+        job = item["id"]
+        with JOBS_LOCK:
+            state = JOBS.get(job)
+        if state is None:
+            record = JOBS_DIR / f"{job}.json"
+            if record.exists():
+                try:
+                    state = json.loads(record.read_text(encoding="utf-8"))
+                except Exception:
+                    state = {"status": "unknown"}
+            else:
+                state = {"status": "not_started"}
+        items.append({"topic": topic, "job_id": job, "status": state.get("status"),
+                      "video_url": (f"/videos/{job}.mp4" if state.get("status") == "completed" else None),
+                      "media": state.get("media"), "warnings": state.get("warnings", []),
+                      "error": state.get("error")})
+    complete = all(x["status"] == "completed" for x in items)
+    failed = any(x["status"] == "failed" for x in items)
+    return {"all_completed": complete, "any_failed": failed, "jobs": items}
