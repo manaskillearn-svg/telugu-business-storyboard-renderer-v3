@@ -485,7 +485,8 @@ def health():
         "telugu_font":bool(TELUGU_FONT_PATH),
         "roman_font":bool(FONT_PATH),
         "presenter_asset":PRESENTER_PATH.exists(),
-        "procedural_presenter":False,\n        "mascot_free_visuals":True,
+        "procedural_presenter":False,
+        "mascot_free_visuals":True,
         "storyboard_endpoint":True
     }
 
