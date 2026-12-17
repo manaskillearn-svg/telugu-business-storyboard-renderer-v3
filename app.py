@@ -25,7 +25,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.3.9"
+VERSION = "3.4.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
@@ -365,37 +365,24 @@ def call(cmd):
 
 
 def join_with_transitions(clips, durations, output, warnings):
-    transition=min(TRANSITION_SECONDS,max(0.15,min(durations)/3))
-    graph=[]
+    """Join scenes with clean hard cuts; never blend adjacent scene artwork."""
+    graph = []
     for i in range(len(clips)):
         graph.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}]")
         graph.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
-    v="v0"
-    a="a0"
-    elapsed=durations[0]
-    for i in range(1,len(clips)):
-        nv=f"vx{i}"
-        na=f"ax{i}"
-        offset=max(0.0,elapsed-transition*i)
-        graph.append(f"[{v}][v{i}]xfade=transition=fade:duration={transition:.3f}:offset={offset:.3f}[{nv}]")
-        graph.append(f"[{a}][a{i}]acrossfade=d={transition:.3f}:c1=tri:c2=tri[{na}]")
-        v,a=nv,na
-        elapsed+=durations[i]
-    cmd=["ffmpeg","-y"]
+    inputs = "".join(f"[v{i}][a{i}]" for i in range(len(clips)))
+    graph.append(f"{inputs}concat=n={len(clips)}:v=1:a=1[outv][outa]")
+    cmd = ["ffmpeg", "-y"]
     for clip in clips:
-        cmd.extend(["-i",str(clip)])
+        cmd.extend(["-i", str(clip)])
     cmd.extend([
-        "-filter_complex",";".join(graph),"-map",f"[{v}]","-map",f"[{a}]",
-        "-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p",
-        "-c:a","aac","-b:a","160k","-movflags","+faststart",str(output)
+        "-filter_complex", ";".join(graph),
+        "-map", "[outv]", "-map", "[outa]",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
+        "-movflags", "+faststart", str(output)
     ])
-    try:
-        call(cmd)
-    except Exception as exc:
-        warnings.append(f"Smooth transition fallback used: {type(exc).__name__}")
-        concat=output.parent/"concat.txt"
-        concat.write_text("".join(f"file '{p}'\n" for p in clips),encoding="utf-8")
-        call(["ffmpeg","-y","-f","concat","-safe","0","-i",str(concat),"-c","copy","-movflags","+faststart",str(output)])
+    call(cmd)
 
 
 def render(data, work, output):
