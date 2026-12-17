@@ -1,33 +1,126 @@
-# Renderer v3 — first animation-engine prototype
+# Telugu Business Storyboard Renderer v3
 
-A separate Railway service. Do not replace the working v2 renderer yet.
+FastAPI service that turns a structured Telugu business storyboard into a vertical MP4 reel.
 
-## Includes
-- `app.py`: FastAPI storyboard renderer
-- `requirements.txt`: Python dependencies
-- `Dockerfile`: FFmpeg and Noto fonts
-- `railway.toml`: Railway Docker deployment config
-- `sample_request.json`: test body for `/docs`
+> **Production note:** the renderer is asynchronous. A successful `POST /render` means the job was queued, not that the MP4 is ready. Poll the returned status URL and inspect the final media metadata before publishing.
 
-## Features in this prototype
-- 3–10 scenes from structured storyboard JSON
-- Consistent simple original 2D cartoon presenter
-- Illustrated studio and changing presentation board
-- Telugu subtitle/dialogue text rendered on each scene
-- Subtle zoom motion and MP4 concatenation
-- gTTS Telugu narration attempt; falls back to silent audio with a warning
+## Current capabilities
 
-## Not implemented yet
-AI-generated detailed character art, lip-sync, imported logo/photo assets, timed word-level captions, complex character gestures, music mixing and automatic storyboard generation. This is a prototype, not a finished production renderer.
+- Vertical 1080×1920 video pipeline with FFmpeg.
+- Storyboard-driven scenes (3–10 scenes per render).
+- Telugu-native neural narration through Edge TTS (default voice: `te-IN-MohanNeural`).
+- Narration is intentionally strict: each scene must include `dialogue_voice_te` containing native Telugu-script text. If it is missing, the renderer fails instead of silently substituting a different voice.
+- Retry handling for transient neural TTS failures (up to four attempts per scene).
+- Telugu font detection and Telugu subtitle rendering.
+- Topic-aware illustrated business visuals, scene transitions, and camera movement.
+- MP4 integrity validation with ffprobe before a job is marked completed.
+- Optional API-key protection via `RENDERER_API_KEY`.
 
-## Deploy separately
-1. Create a NEW GitHub repository named `telugu-business-storyboard-renderer-v3`.
-2. Upload all files in this folder to the repository root.
-3. Create a NEW Railway service from that repository. Do not alter v2.
-4. Optionally set `RENDERER_API_KEY` to a new secret and `PUBLIC_BASE_URL` to the new Railway domain.
-5. Deploy. Test `/health`, then `/docs`.
-6. In `/docs`, open `POST /render`, click Try it out, and paste the contents of `sample_request.json` into the request body.
-7. If API key protection is enabled, add header `x-renderer-key` with your secret.
-8. Execute. The response gives `video_url`; open your Railway domain plus that path.
+This is a custom illustrated renderer, not a photorealistic video model or human voice actor. Visual quality depends on the storyboard and the current scene-art library.
 
-The renderer uses gTTS at request time, so Railway must have outbound internet access. Long renders may exceed request timeouts; keep the first test short.
+## API
+
+Base URL: your Railway service domain.
+
+### `GET /`
+
+Returns service name, version, and docs path.
+
+### `GET /health`
+
+Check service readiness. A healthy response should report `ok: true`, `ffmpeg: true`, and `telugu_font: true`.
+
+### `POST /storyboard`
+
+Generates a storyboard from the business details accepted by the storyboard endpoint. Inspect `/docs` for the exact request schema deployed with the service.
+
+### `POST /render`
+
+Submit a storyboard. The request body must wrap the storyboard in a `storyboard` property:
+
+```json
+{
+  "storyboard": {
+    "project": {
+      "business_name": "Example Kirana Store"
+    },
+    "branding": {
+      "brand_color": "#2878A8",
+      "text_color": "#FFFFFF",
+      "cta": "ఈరోజే మా షాప్‌ను సందర్శించండి"
+    },
+    "scenes": [
+      {
+        "type": "hook",
+        "purpose": "Hook",
+        "duration_seconds": 5,
+        "dialogue_te": "మీ ఇంటి సరుకులన్నీ ఒకే చోట కావాలా?",
+        "dialogue_voice_te": "మీ ఇంటి సరుకులన్నీ ఒకే చోట కావాలా?",
+        "subtitle_te": "మీ ఇంటి సరుకులన్నీ ఒకే చోట కావాలా?",
+        "board": {
+          "headline": "మీకు కావాల్సినవన్నీ ఒకే చోట",
+          "elements": [{"kind": "bullet", "text": "నాణ్యమైన సరుకులు"}]
+        }
+      },
+      {
+        "type": "solution",
+        "purpose": "Solution",
+        "duration_seconds": 5,
+        "dialogue_te": "రోజువారీ అవసరాలకు మంచి ఎంపికలు మా దగ్గర ఉన్నాయి.",
+        "dialogue_voice_te": "రోజువారీ అవసరాలకు మంచి ఎంపికలు మా దగ్గర ఉన్నాయి.",
+        "subtitle_te": "రోజువారీ అవసరాలకు మంచి ఎంపికలు మా దగ్గర ఉన్నాయి.",
+        "board": {
+          "headline": "రోజువారీ అవసరాలకు",
+          "elements": [{"kind": "bullet", "text": "సులభమైన షాపింగ్"}]
+        }
+      },
+      {
+        "type": "cta",
+        "purpose": "CTA",
+        "duration_seconds": 5,
+        "dialogue_te": "ఈరోజే మా షాప్‌ను సందర్శించండి.",
+        "dialogue_voice_te": "ఈరోజే మా షాప్‌ను సందర్శించండి.",
+        "subtitle_te": "ఈరోజే మా షాప్‌ను సందర్శించండి.",
+        "board": {
+          "headline": "ఈరోజే రండి",
+          "elements": [{"kind": "bullet", "text": "మీకు స్వాగతం"}]
+        }
+      }
+    ]
+  }
+}
+```
+
+If `RENDERER_API_KEY` is configured, send it in the `x-renderer-key` header. The endpoint returns HTTP 202 with a `job_id` and `status_url`.
+
+### `GET /status/{job_id}`
+
+Poll this endpoint until `status` is `completed` or `failed`.
+
+- `completed`: inspect `video_url`, `media`, and `warnings`.
+- `failed`: inspect `error`; do not publish the job.
+- A completed result includes MP4 metadata such as duration, file size, codecs, and frame dimensions.
+
+The final MP4 is served from `/videos/{job_id}.mp4`.
+
+## Reliable operation
+
+1. Check `/health` after deployment.
+2. Submit one short test reel first.
+3. Poll the job status; do not treat the initial 202 response as render success.
+4. Confirm the result is `completed` and the MP4 has both video and audio streams.
+5. Listen to the entire narration and check for unwanted audio before publishing.
+6. Only then run a batch of topics.
+
+### Railway deployment constraint
+
+The current job queue and live job-state dictionary are process-local. Keep the Railway service at **one replica** unless the queue/state layer is moved to shared infrastructure. The generated MP4s and job JSON records are written under the configured video directory (default: `/app/videos` in the container setup).
+
+## Local checks
+
+```bash
+python -m compileall -q app.py storyboard_engine.py
+pytest -q
+```
+
+See `/docs` on the deployed service for the exact OpenAPI schema of the running revision.
