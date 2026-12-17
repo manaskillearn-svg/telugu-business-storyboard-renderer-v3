@@ -27,7 +27,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.15.0"
+VERSION = "3.16.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -258,14 +258,23 @@ def success(d, brand):
     d.text((835,305),"✓",font=font(120),fill=(35,92,75))
 
 
-def cta_art(d, brand):
+def _business_monogram(name):
+    words = [part for part in str(name or "").strip().split() if part]
+    if len(words) >= 2:
+        return (words[0][0] + words[1][0]).upper()
+    return (words[0][:2] if words else "BR").upper()
+
+
+def cta_art(d, brand, business_name="Your Business", product=""):
     for r in (450,350,250):
         d.ellipse((540-r,580-r,540+r,580+r),outline=(*tuple(min(255,c+60) for c in brand),220),width=12)
     rounded(d,(90,350,990,1320),65,(255,255,255,240))
     d.ellipse((385,470,695,780),fill=(*brand,255))
-    d.text((445,505),"MS",font=font(125),fill="white")
-    # Brand mark only; the final CTA is rendered once in the dedicated CTA strip.
-    centered(d,"MANA SKILL",900,font(76),(35,65,85),800)
+    mark = _business_monogram(business_name)
+    centered(d,mark,555,font(112),"white",260)
+    centered(d,business_name,900,font(62),(35,65,85),800)
+    if product:
+        centered(d,product,1010,font(30),(75,88,98),760)
 
 
 def _draw_person(d, cx, cy, scale, brand, pose="neutral"):
@@ -391,13 +400,19 @@ def scene_art(canvas, scene, index, brand, data):
         for x,h in [(650,140),(760,230),(870,330)]:
             rounded(d,(x,1190-h,x+72,1190),18,(*brand,220))
     else:
-        # Final brand frame: uncluttered logo-like geometry, CTA is only in the text strip.
+        # Business-specific end card. Never stamp the renderer owner's brand
+        # onto a customer's advertisement.
+        business_name = str(project.get("business_name") or "Your Business").strip()
+        product = str(project.get("product_or_service") or "").strip()
+        mark = _business_monogram(business_name)
         for r in (360,270,180):
             d.ellipse((540-r,790-r,540+r,790+r),outline=(*brand,150),width=13)
-        d.rounded_rectangle((310,570,770,1010),radius=80,fill=(255,255,255,245),outline=(*brand,255),width=8)
-        d.ellipse((420,650,660,890),fill=(*brand,255))
-        d.text((475,700),"MS",font=font(105),fill="white")
-        d.text((360,1070),"MANA SKILL",font=font(54),fill=(35,65,85,255))
+        d.rounded_rectangle((250,545,830,1115),radius=80,fill=(255,255,255,245),outline=(*brand,255),width=8)
+        d.ellipse((420,625,660,865),fill=(*brand,255))
+        centered(d,mark,700,font(105),"white",200)
+        centered(d,business_name,900,font(48),(35,65,85,255),500)
+        if product:
+            centered(d,product,1000,font(27),(75,88,98,255),500)
 
 
 def draw_scene(data, scene, index, total, path):
@@ -822,7 +837,7 @@ def _batch_storyboard(name, business_type, product, customer, color, scenes):
 
 BATCH_JOBS = {
     "cafe": {
-        "id": "topic-batch-cafe-20261217",
+        "id": "v316-topic-batch-cafe-20261217",
         "data": _batch_storyboard("Mana Cafe", "restaurant", "Fresh coffee, tea and snacks",
             "College students and local families", "#A65B35", [
             _batch_scene("hook",9,"Invite nearby customers into a welcoming cafe","Warm Indian cafe, barista preparing steaming filter coffee, inviting counter and customers entering","Coffee break kosam manchi place kosam chustunnara? Mana Cafe ki randi!","కాఫీ తాగడానికి మంచి ప్రదేశం కోసం చూస్తున్నారా? మన కేఫ్‌కు రండి!","Mee coffee break ki perfect place",["Fresh coffee","Cozy cafe"]),
@@ -833,7 +848,7 @@ BATCH_JOBS = {
         ])
     },
     "academy": {
-        "id": "topic-batch-academy-20261217",
+        "id": "v316-topic-batch-academy-20261217",
         "data": _batch_storyboard("Mana Academy", "education", "MPC subject coaching and study guidance",
             "Intermediate students and parents", "#256F9A", [
             _batch_scene("hook",9,"Address students who want structured study support","Intermediate student studying MPC books with a supportive mentor in a bright classroom","Intermediate subjects ni confidence tho nerchukovalani anukuntunnara? Mana Academy ni parichayam chesukondi.","ఇంటర్మీడియట్ సబ్జెక్టులను నమ్మకంగా నేర్చుకోవాలనుకుంటున్నారా? మన అకాడమీని పరిచయం చేసుకోండి!","Build your study confidence",["MPC guidance","Student support"]),
@@ -844,7 +859,7 @@ BATCH_JOBS = {
         ])
     },
     "fashion": {
-        "id": "topic-batch-fashion-20261217",
+        "id": "v316-topic-batch-fashion-20261217",
         "data": _batch_storyboard("Siri Fashion Studio", "retail clothing boutique", "Sarees, ethnic wear and custom styling",
             "Women and families shopping for occasions", "#8B4F7D", [
             _batch_scene("hook",9,"Catch attention with occasion wear discovery","Indian woman browsing elegant sarees in boutique with vibrant textile displays and magenta gold palette","Special occasion kosam beautiful outfit kosam search chestunnara? Siri Fashion Studio ki welcome!","ప్రత్యేక సందర్భం కోసం అందమైన దుస్తులు వెతుకుతున్నారా? సిరి ఫ్యాషన్ స్టూడియోకు స్వాగతం!","Find your occasion style",["Sarees","Ethnic wear"]),
