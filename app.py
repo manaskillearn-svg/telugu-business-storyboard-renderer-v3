@@ -19,16 +19,27 @@ VIDEOS.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.3.5"
+VERSION = "3.3.6"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
-TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
+TRANSITION_SECONDS = max(
+    0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45")))
+)
 
-FONTS = [
+# Roman Telugu and English use a Latin font. Do not use the Telugu font here.
+LATIN_FONTS = [
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
+
+# Kept separately for health reporting and future Telugu-script support.
+TELUGU_FONTS = [
     "/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf",
     "/usr/share/fonts/truetype/noto/NotoSansTeluguUI-Regular.ttf",
 ]
-FONT_PATH = next((p for p in FONTS if Path(p).exists()), FONTS[0])
+
+FONT_PATH = next((p for p in LATIN_FONTS if Path(p).exists()), None)
+TELUGU_FONT_PATH = next((p for p in TELUGU_FONTS if Path(p).exists()), None)
 
 app = FastAPI(title="Telugu Business Storyboard Renderer", version=VERSION)
 app.mount("/videos", StaticFiles(directory=str(VIDEOS)), name="videos")
@@ -40,19 +51,23 @@ class Body(BaseModel):
 
 
 def roman_only(value: Any) -> str:
-    """Prevent Telugu-script glyphs from becoming tofu boxes in rendered text."""
+    """Remove Telugu-script characters so Roman Telugu renders cleanly."""
     text = str(value or "")
     return "".join(" " if "\u0c00" <= ch <= "\u0c7f" else ch for ch in text).strip()
 
 
 def font(size: int):
-    try:
-        return ImageFont.truetype(FONT_PATH, size, layout_engine=ImageFont.Layout.RAQM)
-    except Exception:
+    if FONT_PATH:
         try:
-            return ImageFont.truetype(FONT_PATH, size)
+            return ImageFont.truetype(
+                FONT_PATH, size, layout_engine=ImageFont.Layout.RAQM
+            )
         except Exception:
-            return ImageFont.load_default()
+            try:
+                return ImageFont.truetype(FONT_PATH, size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
 
 
 def rgb(value, default=(35, 110, 155)):
@@ -286,11 +301,12 @@ def camera_filter(scene, frames):
     else:
         z="min(zoom+0.00055,1.05)"; x="'(iw-iw/zoom)/2'"
     y="'(ih-ih/zoom)/2'"
-    # Subtle moving light accents add motion without pretending a static presenter is animated.
-    return (f"scale=1200:2134,zoompan=z='{z}':x={x}:y={y}:d={frames}:s=1080x1920:fps={FPS},"
-            "drawbox=x='mod(t*145+90,1080)':y='520+28*sin(t*2.1)':w=14:h=14:color=0x70D5F5@0.52:t=fill,"
-            "drawbox=x='mod(t*105+610,1080)':y='900+34*sin(t*1.6)':w=10:h=10:color=0xA8C8FF@0.42:t=fill,"
-            "format=yuv420p")
+    return (
+        f"scale=1200:2134,zoompan=z='{z}':x={x}:y={y}:d={frames}:s=1080x1920:fps={FPS},"
+        "drawbox=x='mod(t*145+90,1080)':y='520+28*sin(t*2.1)':w=14:h=14:color=0x70D5F5@0.52:t=fill,"
+        "drawbox=x='mod(t*105+610,1080)':y='900+34*sin(t*1.6)':w=10:h=10:color=0xA8C8FF@0.42:t=fill,"
+        "format=yuv420p"
+    )
 
 
 def call(cmd):
@@ -316,16 +332,21 @@ def join_with_transitions(clips, durations, output, warnings):
     cmd=["ffmpeg","-y"]
     for clip in clips:
         cmd.extend(["-i",str(clip)])
-    cmd.extend(["-filter_complex",";".join(graph),"-map",f"[{v}]","-map",f"[{a}]",
-                "-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p",
-                "-c:a","aac","-b:a","160k","-movflags","+faststart",str(output)])
+    cmd.extend([
+        "-filter_complex",";".join(graph),"-map",f"[{v}]","-map",f"[{a}]",
+        "-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p",
+        "-c:a","aac","-b:a","160k","-movflags","+faststart",str(output)
+    ])
     try:
         call(cmd)
     except Exception as exc:
         warnings.append(f"Smooth transition fallback used: {type(exc).__name__}")
         concat=output.parent/"concat.txt"
         concat.write_text("".join(f"file '{p}'\n" for p in clips),encoding="utf-8")
-        call(["ffmpeg","-y","-f","concat","-safe","0","-i",str(concat),"-c","copy","-movflags","+faststart",str(output)])
+        call([
+            "ffmpeg","-y","-f","concat","-safe","0","-i",str(concat),
+            "-c","copy","-movflags","+faststart",str(output)
+        ])
 
 
 def render(data, work, output):
@@ -337,7 +358,9 @@ def render(data, work, output):
     clips=[]; durations=[]; warnings=[]
     for i,scene in enumerate(scenes):
         duration=max(2,min(15,float(scene.get("duration_seconds",5))))
-        png=work/f"scene_{i}.png"; mp3=work/f"scene_{i}.mp3"; mp4=work/f"scene_{i}.mp4"
+        png=work/f"scene_{i}.png"
+        mp3=work/f"scene_{i}.mp3"
+        mp4=work/f"scene_{i}.mp4"
         draw_scene(data,scene,i,len(scenes),png)
         voice=False
         try:
@@ -346,32 +369,54 @@ def render(data, work, output):
                 gTTS(text=dialogue,lang=TTS_LANG).save(str(mp3))
                 voice=mp3.exists() and mp3.stat().st_size>1000
         except Exception as exc:
-            warnings.append(f"Scene {i+1}: voiceover unavailable ({type(exc).__name__}); silent audio used.")
-        frames=max(1,int(duration*FPS)); vf=camera_filter(scene,frames)
+            warnings.append(
+                f"Scene {i+1}: voiceover unavailable ({type(exc).__name__}); silent audio used."
+            )
+        frames=max(1,int(duration*FPS))
+        vf=camera_filter(scene,frames)
         if voice:
-            cmd=["ffmpeg","-y","-loop","1","-i",str(png),"-i",str(mp3),"-vf",vf,
-                 "-af",f"apad,atrim=0:{duration}","-t",str(duration),"-r",str(FPS),
-                 "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-shortest",str(mp4)]
+            cmd=[
+                "ffmpeg","-y","-loop","1","-i",str(png),"-i",str(mp3),
+                "-vf",vf,"-af",f"apad,atrim=0:{duration}","-t",str(duration),
+                "-r",str(FPS),"-c:v","libx264","-preset","veryfast",
+                "-pix_fmt","yuv420p","-c:a","aac","-shortest",str(mp4)
+            ]
         else:
-            cmd=["ffmpeg","-y","-loop","1","-i",str(png),"-f","lavfi","-i",
-                 "anullsrc=channel_layout=stereo:sample_rate=44100","-vf",vf,"-t",str(duration),
-                 "-r",str(FPS),"-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",
-                 "-c:a","aac","-shortest",str(mp4)]
-        call(cmd); clips.append(mp4); durations.append(duration)
+            cmd=[
+                "ffmpeg","-y","-loop","1","-i",str(png),"-f","lavfi","-i",
+                "anullsrc=channel_layout=stereo:sample_rate=44100",
+                "-vf",vf,"-t",str(duration),"-r",str(FPS),
+                "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",
+                "-c:a","aac","-shortest",str(mp4)
+            ]
+        call(cmd)
+        clips.append(mp4)
+        durations.append(duration)
     join_with_transitions(clips,durations,output,warnings)
     return warnings
 
 
 @app.get("/")
 def home():
-    return {"service":"Telugu Business Storyboard Renderer","version":VERSION,"docs":"/docs"}
+    return {
+        "service":"Telugu Business Storyboard Renderer",
+        "version":VERSION,
+        "docs":"/docs"
+    }
 
 
 @app.get("/health")
 def health():
-    return {"ok":True,"service":"telugu-business-storyboard-renderer","version":VERSION,
-            "ffmpeg":bool(shutil.which("ffmpeg")),"telugu_font":Path(FONT_PATH).exists(),
-            "presenter_asset":PRESENTER_PATH.exists(),"storyboard_endpoint":True}
+    return {
+        "ok":True,
+        "service":"telugu-business-storyboard-renderer",
+        "version":VERSION,
+        "ffmpeg":bool(shutil.which("ffmpeg")),
+        "telugu_font":bool(TELUGU_FONT_PATH),
+        "roman_font":bool(FONT_PATH),
+        "presenter_asset":PRESENTER_PATH.exists(),
+        "storyboard_endpoint":True
+    }
 
 
 @app.post("/render")
@@ -381,12 +426,19 @@ def create(body:Body,x_renderer_key:str|None=Header(default=None)):
     data=body.storyboard
     if not data.get("project",{}).get("business_name"):
         raise HTTPException(422,"project.business_name is required")
-    job=uuid.uuid4().hex; work=Path("/tmp")/job; work.mkdir(parents=True,exist_ok=True)
+    job=uuid.uuid4().hex
+    work=Path("/tmp")/job
+    work.mkdir(parents=True,exist_ok=True)
     output=VIDEOS/f"{job}.mp4"
     try:
         warnings=render(data,work,output)
-        return {"ok":True,"job_id":job,"video_url":f"/videos/{job}.mp4","warnings":warnings,
-                "message":"Render complete. Review before publishing."}
+        return {
+            "ok":True,
+            "job_id":job,
+            "video_url":f"/videos/{job}.mp4",
+            "warnings":warnings,
+            "message":"Render complete. Review before publishing."
+        }
     except ValueError as exc:
         raise HTTPException(422,str(exc))
     except Exception as exc:
