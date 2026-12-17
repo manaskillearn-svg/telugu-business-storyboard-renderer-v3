@@ -3,3 +3,4 @@ uvicorn[standard]==0.34.2
 pillow==11.2.1
 gTTS==2.5.4
 pydantic==2.11.4
+edge-tts==7.2.3
