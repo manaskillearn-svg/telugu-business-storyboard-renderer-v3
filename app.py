@@ -27,7 +27,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.9.0"
+VERSION = "3.10.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -559,7 +559,7 @@ async def _save_neural_voice(text: str, path: Path, scene_type: str):
 
 def _generate_voice(scene: dict[str, Any], mp3: Path) -> tuple[bool, str | None]:
     native_text = str(scene.get("dialogue_voice_te") or "").strip()
-    if native_text and any("\\u0c00" <= ch <= "\\u0c7f" for ch in native_text):
+    if native_text and any(0x0C00 <= ord(ch) <= 0x0C7F for ch in native_text):
         asyncio.run(_save_neural_voice(native_text, mp3, str(scene.get("type", "general")).lower()))
         return mp3.exists() and mp3.stat().st_size > 1000, None
     legacy_text = roman_only(scene.get("dialogue_te"))
