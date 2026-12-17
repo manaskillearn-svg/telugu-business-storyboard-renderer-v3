@@ -25,7 +25,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.8.0"
+VERSION = "3.9.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
@@ -530,6 +530,22 @@ def join_with_transitions(clips, durations, output, warnings):
     call(cmd)
 
 
+def _probe_audio_seconds(path: Path) -> float:
+    """Return decoded speech duration so narration is not cut off."""
+    probe = shutil.which("ffprobe")
+    if not probe or not path.exists():
+        return 0.0
+    result = subprocess.run(
+        [probe, "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+        capture_output=True, text=True, timeout=30
+    )
+    try:
+        return max(0.0, float(result.stdout.strip()))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def render(data, work, output):
     scenes = data.get("scenes", [])
     if not 3 <= len(scenes) <= 10:
@@ -538,7 +554,7 @@ def render(data, work, output):
         raise RuntimeError("FFmpeg is missing.")
     clips, durations, warnings = [], [], []
     for i, scene in enumerate(scenes):
-        duration = max(2, min(15, float(scene.get("duration_seconds", 5))))
+        duration = max(2, min(15, float(scene.get("duration_seconds", 9))))
         png = work / f"scene_{i}.png"
         mp3 = work / f"scene_{i}.mp3"
         mp4 = work / f"scene_{i}.mp4"
@@ -547,15 +563,21 @@ def render(data, work, output):
         try:
             dialogue = roman_only(scene.get("dialogue_te"))
             if dialogue:
-                gTTS(text=dialogue, lang=TTS_LANG).save(str(mp3))
+                gTTS(text=dialogue, lang=TTS_LANG, slow=True).save(str(mp3))
                 voice = mp3.exists() and mp3.stat().st_size > 1000
+                if voice:
+                    duration = min(15.0, max(duration, _probe_audio_seconds(mp3) + 0.85))
         except Exception as exc:
             warnings.append(f"Scene {i+1}: voiceover unavailable ({type(exc).__name__}); silent audio used.")
         frames = max(1, int(duration * FPS))
         vf = camera_filter(scene, frames)
         fade_out = max(0.0, duration - 0.18)
         visual_fade = f"fade=t=in:st=0:d=0.16,fade=t=out:st={fade_out:.3f}:d=0.18,format=yuv420p"
-        audio_fade = f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out:.3f}:d=0.18"
+        audio_fade = (
+            "highpass=f=85,lowpass=f=12000,"
+            "loudnorm=I=-16:TP=-1.5:LRA=11,"
+            f"afade=t=in:st=0:d=0.12,afade=t=out:st={fade_out:.3f}:d=0.22"
+        )
         if voice:
             cmd = [
                 "ffmpeg", "-y", "-loop", "1", "-i", str(png), "-i", str(mp3),
