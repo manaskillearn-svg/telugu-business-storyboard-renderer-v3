@@ -27,7 +27,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.16.1"
+VERSION = "3.17.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -494,16 +494,56 @@ def draw_scene(data, scene, index, total, path):
 
 
 def camera_filter(scene, frames):
-    """Bounded low-cost scene filter. Avoid zoompan: it multiplies frames per input frame
-    and was the source of runaway/stalled encodes on the small Railway instance."""
-    accents = (
-        "drawbox=x='mod(t*145+90,1080)':y='520+28*sin(t*2.1)':w=14:h=14:color=0x70D5F5@0.52:t=fill,"
-        "drawbox=x='mod(t*105+610,1080)':y='900+34*sin(t*1.6)':w=10:h=10:color=0xA8C8FF@0.42:t=fill,"
-    )
-    if str(scene.get("type", "")).lower() == "cta":
-        accents += "drawbox=x='470+18*sin(t*4)':y='450+18*cos(t*4)':w=140:h=12:color=0xFFD66E@0.8:t=fill,"
-    return f"scale={W}:{H}:flags=fast_bilinear,fps={FPS},{accents}format=yuv420p"
+    """Cinematic 2.5D camera pass with animated push/pull, lateral drift,
+    depth cues, restrained light sweeps and crisp output.
 
+    This deliberately avoids zoompan and expensive full-frame 3D transforms:
+    the source artwork is overscanned, then a frame-evaluated crop simulates
+    a moving camera while keeping the 1080x1920 encode bounded.
+    """
+    duration = max(1.0, frames / FPS)
+    camera = str(scene.get("camera", "slow_push_in")).lower()
+    scene_type = str(scene.get("type", "general")).lower()
+    if camera in ("pull_back", "slow_pull_out", "dolly_out"):
+        zoom = "1.105-0.035*n/(30*%.3f)" % duration
+    elif camera in ("drift_left", "pan_left"):
+        zoom = "1.085+0.012*n/(30*%.3f)" % duration
+    elif camera in ("drift_right", "pan_right"):
+        zoom = "1.085+0.012*n/(30*%.3f)" % duration
+    else:
+        zoom = "1.075+0.035*n/(30*%.3f)" % duration
+
+    scale = (
+        "scale=w='trunc(iw*(%s)/2)*2':h='trunc(ih*(%s)/2)*2':eval=frame:flags=bilinear"
+        % (zoom, zoom)
+    )
+    if camera in ("drift_left", "pan_left"):
+        x_expr = "(iw-ow)*(0.58-0.16*n/(30*%.3f))" % duration
+    elif camera in ("drift_right", "pan_right"):
+        x_expr = "(iw-ow)*(0.26+0.16*n/(30*%.3f))" % duration
+    else:
+        x_expr = "(iw-ow)*(0.50+0.10*sin(n/(30*%.3f)*0.55))" % duration
+    y_expr = "(ih-oh)*(0.50+0.07*sin(n/(30*%.3f)*0.42))" % duration
+
+    # Floating dust/glint layers provide depth without noisy decorative clutter.
+    overlays = (
+        "drawbox=x='mod(t*115+130,1180)-40':y='430+26*sin(t*1.3)':w=5:h=5:color=0xD8F2FF@0.62:t=fill,"
+        "drawbox=x='mod(t*78+760,1180)-40':y='1050+32*cos(t*1.1)':w=4:h=4:color=0xFFFFFF@0.48:t=fill,"
+        "drawbox=x='mod(t*48+420,1180)-40':y='760+22*sin(t*0.8)':w=3:h=3:color=0xFFD58A@0.42:t=fill,"
+    )
+    if scene_type == "hook":
+        overlays += "drawbox=x='mod(t*260,1500)-180':y=300:w=3:h=1320:color=0xFFFFFF@0.10:t=fill,"
+    elif scene_type == "solution":
+        overlays += "drawbox=x='mod(t*190+300,1500)-180':y=260:w=4:h=1380:color=0x9EF3E5@0.12:t=fill,"
+    elif scene_type == "cta":
+        overlays += "drawbox=x='mod(t*150+180,1500)-180':y=250:w=3:h=1400:color=0xFFE3A0@0.16:t=fill,"
+
+    return (
+        f"{scale},crop={W}:{H}:x='{x_expr}':y='{y_expr}',"
+        f"fps={FPS},eq=contrast=1.055:saturation=1.12:brightness=0.008,"
+        "unsharp=5:5:0.35:5:5:0.0,"
+        f"{overlays}format=yuv420p"
+    )
 
 def call(cmd):
     print("FFMPEG_START " + " ".join(str(x) for x in cmd[-8:]), flush=True)
