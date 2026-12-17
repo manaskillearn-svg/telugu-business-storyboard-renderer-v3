@@ -128,52 +128,59 @@ POSES = {
 
 
 def draw_character(frame, pose, phase):
+    """Polished original flat-vector business host with blazer, shirt and expressive gestures."""
     d = ImageDraw.Draw(frame, "RGBA")
     x = 210
-    bob = int(5 * math.sin(phase))
+    bob = int(4 * math.sin(phase))
     y = 205 + bob
-    skin = (232, 183, 145, 255)
-    dark = (38, 45, 57, 255)
-    shirt = {
-        "hook": (232, 148, 82, 255),
-        "problem": (157, 124, 184, 255),
-        "solution": (229, 151, 91, 255),
-        "benefit": (87, 155, 125, 255),
-        "cta": (229, 151, 91, 255),
-        "general": (87, 145, 180, 255),
-    }.get(pose, (87, 145, 180, 255))
-    s = 0.88
-    line_w = 18
-    # legs and torso
-    d.line((x - 25, y + 365, x - 40, y + 490), fill=dark, width=22)
-    d.line((x + 25, y + 365, x + 40, y + 490), fill=dark, width=22)
-    rounded(d, (x - 65, y + 155, x + 65, y + 390), 30, shirt)
-    # arms move according to pose
-    swing = int(24 * math.sin(phase))
+    skin = (232, 184, 151, 255)
+    outline = (28, 43, 61, 255)
+    blazer = (36, 76, 112, 255)
+    shirt = (246, 249, 250, 255)
+    accent = (226, 164, 91, 255)
+    swing = int(18 * math.sin(phase))
+    d.line((x-28,y+365,x-42,y+490),fill=outline,width=24)
+    d.line((x+28,y+365,x+42,y+490),fill=outline,width=24)
+    d.line((x-42,y+490,x-83,y+495),fill=outline,width=25)
+    d.line((x+42,y+490,x+82,y+495),fill=outline,width=25)
+    rounded(d,(x-28,y+125,x+28,y+195),12,skin)
+    rounded(d,(x-72,y+160,x+72,y+390),30,blazer,outline,4)
+    d.polygon([(x-35,y+160),(x,y+205),(x+35,y+160),(x+19,y+300),(x-19,y+300)],fill=shirt)
+    d.polygon([(x-13,y+190),(x+13,y+190),(x+7,y+315),(x,y+332),(x-7,y+315)],fill=accent)
+    d.polygon([(x-66,y+165),(x-28,y+205),(x-46,y+280),(x-78,y+220)],fill=(48,91,130,255))
+    d.polygon([(x+66,y+165),(x+28,y+205),(x+46,y+280),(x+78,y+220)],fill=(48,91,130,255))
     if pose == "wave":
-        d.line((x + 48, y + 195, x + 110 + swing // 2, y + 75), fill=skin, width=line_w)
-        d.line((x + 110 + swing // 2, y + 75, x + 120 + swing, y + 12), fill=skin, width=line_w)
-        d.line((x - 48, y + 205, x - 105, y + 300), fill=skin, width=line_w)
+        d.line((x+58,y+195,x+112+swing//2,y+112),fill=blazer,width=31)
+        d.line((x+112+swing//2,y+112,x+128+swing,y+35),fill=skin,width=23)
+        d.ellipse((x+115+swing,y+12,x+145+swing,y+48),fill=skin)
+        d.line((x-58,y+195,x-105,y+300),fill=blazer,width=30)
     elif pose == "thinking":
-        d.line((x + 48, y + 200, x + 95, y + 110), fill=skin, width=line_w)
-        d.line((x + 95, y + 110, x + 58, y + 58), fill=skin, width=line_w)
-        d.line((x - 48, y + 205, x - 105, y + 300), fill=skin, width=line_w)
+        d.line((x+58,y+195,x+95,y+120),fill=blazer,width=31)
+        d.line((x+95,y+120,x+60,y+70),fill=skin,width=23)
+        d.ellipse((x+46,y+48,x+76,y+80),fill=skin)
+        d.line((x-58,y+195,x-105,y+300),fill=blazer,width=30)
     elif pose == "point":
-        d.line((x + 48, y + 205, x + 145, y + 120 + swing // 3), fill=skin, width=line_w)
-        d.line((x + 145, y + 120 + swing // 3, x + 205, y + 120 + swing // 3), fill=skin, width=line_w)
-        d.line((x - 48, y + 205, x - 100, y + 300), fill=skin, width=line_w)
+        d.line((x+58,y+195,x+137,y+130+swing//3),fill=blazer,width=31)
+        d.line((x+137,y+130+swing//3,x+208,y+130+swing//3),fill=skin,width=22)
+        d.ellipse((x+198,y+116+swing//3,x+225,y+143+swing//3),fill=skin)
+        d.line((x-58,y+195,x-105,y+300),fill=blazer,width=30)
     elif pose == "celebrate":
-        d.line((x - 48, y + 195, x - 115, y + 75), fill=skin, width=line_w)
-        d.line((x + 48, y + 195, x + 115, y + 75), fill=skin, width=line_w)
+        d.line((x-58,y+195,x-112,y+85),fill=blazer,width=31)
+        d.line((x+58,y+195,x+112,y+85),fill=blazer,width=31)
+        d.ellipse((x-128,y+60,x-98,y+92),fill=skin)
+        d.ellipse((x+98,y+60,x+128,y+92),fill=skin)
     else:
-        d.line((x - 48, y + 205, x - 105, y + 300), fill=skin, width=line_w)
-        d.line((x + 48, y + 205, x + 105, y + 300), fill=skin, width=line_w)
-    # head and face
-    d.ellipse((x - 62, y + 10, x + 62, y + 158), fill=skin, outline=dark, width=4)
-    d.pieslice((x - 66, y - 10, x + 66, y + 150), 180, 355, fill=dark)
-    d.ellipse((x - 22, y + 72, x - 11, y + 83), fill=dark)
-    d.ellipse((x + 11, y + 72, x + 22, y + 83), fill=dark)
-    d.arc((x - 20, y + 92, x + 20, y + 125), 5, 170, fill=(120, 55, 48, 255), width=4)
+        d.line((x-58,y+195,x-105,y+300),fill=blazer,width=30)
+        d.line((x+58,y+195,x+105,y+300),fill=blazer,width=30)
+    d.ellipse((x-65,y+8,x+65,y+165),fill=skin,outline=outline,width=4)
+    d.pieslice((x-69,y-12,x+69,y+150),180,360,fill=(35,39,48,255))
+    d.polygon([(x-62,y+45),(x-48,y+4),(x-5,y-9),(x+42,y+5),(x+65,y+48),(x+36,y+31),(x+4,y+22),(x-27,y+35)],fill=(35,39,48,255))
+    d.line((x-27,y+69,x-10,y+65),fill=outline,width=4)
+    d.line((x+10,y+65,x+27,y+69),fill=outline,width=4)
+    d.ellipse((x-22,y+76,x-10,y+88),fill=outline)
+    d.ellipse((x+10,y+76,x+22,y+88),fill=outline)
+    d.arc((x-22,y+91,x+22,y+127),8,172,fill=(130,67,58,255),width=4)
+    d.ellipse((x+42,y+230,x+55,y+243),fill=accent)
 
 
 def make_presenter_gif(path: Path, scene_type: str):
@@ -254,8 +261,8 @@ def cta_art(d, brand):
     rounded(d,(90,350,990,1320),65,(255,255,255,240))
     d.ellipse((385,470,695,780),fill=(*brand,255))
     d.text((445,505),"MS",font=font(125),fill="white")
-    centered(d,"MANA SKILL",850,font(76),(35,65,85),800)
-    centered(d,"MEE NEXT STEP IKKADE",990,font(38),(65,80,90),800)
+    # Brand mark only; the final CTA is rendered once in the dedicated CTA strip.
+    centered(d,"MANA SKILL",900,font(76),(35,65,85),800)
 
 
 def scene_art(canvas, scene, index, brand):
@@ -289,9 +296,8 @@ def draw_scene(data, scene, index, total, path):
         x=50+(i*173+(index+1)*97)%970
         y=180+(i*251+(index+1)*131)%1250
         d.ellipse((x-6,y-6,x+6,y+6),fill=(*tuple(min(255,c+65) for c in brand),130))
-    # v3.5: Keep the illustration layer out of the text-safe composition.
-    # Previous full-canvas scene artwork collided with the headline and floating cards.
-    # The animated presenter is rendered separately in the left safe column below.
+    # v3.6: Distinct scene-specific illustration sits behind the safe text panels.
+    scene_art(canvas, scene, index, brand)
     d=ImageDraw.Draw(canvas,"RGBA")
     rounded(d,(42,42,1038,145),28,(10,20,34,205))
     business=roman_only(data.get("project",{}).get("business_name","Mana Skill"))[:36]
@@ -326,9 +332,11 @@ def draw_scene(data, scene, index, total, path):
     subtitle=roman_only(scene.get("subtitle_te") or scene.get("dialogue_te") or "")
     rounded(d,(55,1485,1025,1685),30,(8,17,29,230))
     centered(d,subtitle,1535,font(42),"white",880)
-    cta=roman_only(data.get("branding",{}).get("cta","Ippude modalu pettandi"))
-    rounded(d,(135,1740,945,1855),28,(*brand,255))
-    centered(d,cta,1775,font(34),rgb(data.get("branding",{}).get("text_color","#FFFFFF"),(255,255,255)),740)
+    # One CTA only, reserved for the final scene. Earlier scenes use subtitle alone.
+    if typ == "cta":
+        cta=roman_only(data.get("branding",{}).get("cta","Ippude modalu pettandi"))
+        rounded(d,(135,1740,945,1855),28,(*brand,255))
+        centered(d,cta,1775,font(34),rgb(data.get("branding",{}).get("text_color","#FFFFFF"),(255,255,255)),740)
     canvas.convert("RGB").save(path,quality=95)
 
 
@@ -367,20 +375,32 @@ def call(cmd):
 
 
 def join_with_transitions(clips, durations, output, warnings):
-    """Join scenes with clean hard cuts; never blend adjacent scene artwork."""
+    """Join scenes with short visual and audio dissolves instead of jarring hard cuts."""
+    if len(clips) == 1:
+        call(["ffmpeg","-y","-i",str(clips[0]),"-c","copy",str(output)])
+        return
+    transition = min(0.32, max(0.18, TRANSITION_SECONDS))
     graph = []
     for i in range(len(clips)):
-        graph.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}]")
-        graph.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
-    inputs = "".join(f"[v{i}][a{i}]" for i in range(len(clips)))
-    graph.append(f"{inputs}concat=n={len(clips)}:v=1:a=1[outv][outa]")
+        graph.append(f"[{i}:v]settb=1/30,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}]")
+        graph.append(f"[{i}:a]aresample=44100,asetpts=PTS-STARTPTS[a{i}]")
+    current_v, current_a = "v0", "a0"
+    elapsed = float(durations[0])
+    for i in range(1, len(clips)):
+        next_v, next_a = f"vx{i}", f"ax{i}"
+        offset = max(0.0, elapsed - transition)
+        graph.append(f"[{current_v}][v{i}]xfade=transition=fade:duration={transition:.3f}:offset={offset:.3f}[{next_v}]")
+        graph.append(f"[{current_a}][a{i}]acrossfade=d={transition:.3f}:c1=tri:c2=tri[{next_a}]")
+        current_v, current_a = next_v, next_a
+        elapsed += float(durations[i]) - transition
     cmd = ["ffmpeg", "-y"]
     for clip in clips:
         cmd.extend(["-i", str(clip)])
+    graph.append(f"[{current_v}]format=yuv420p[outv]")
     cmd.extend([
         "-filter_complex", ";".join(graph),
-        "-map", "[outv]", "-map", "[outa]",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+        "-map", "[outv]", "-map", f"[{current_a}]",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
         "-movflags", "+faststart", str(output)
     ])
