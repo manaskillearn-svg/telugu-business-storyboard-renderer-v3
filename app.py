@@ -3,6 +3,7 @@ import uuid
 import shutil
 import subprocess
 import math
+import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from pathlib import Path
@@ -19,10 +20,12 @@ from storyboard_engine import router as storyboard_router
 BASE = Path(__file__).parent
 VIDEOS = Path(os.getenv("VIDEO_DIR", str(BASE / "videos")))
 VIDEOS.mkdir(parents=True, exist_ok=True)
+JOBS_DIR = VIDEOS / "jobs"
+JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.3.8"
+VERSION = "3.3.9"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
@@ -475,24 +478,63 @@ JOBS: dict[str, dict[str, Any]] = {}
 JOBS_LOCK = Lock()
 
 
+def save_job(job: str, state: dict[str, Any]):
+    target = JOBS_DIR / f"{job}.json"
+    temp = JOBS_DIR / f"{job}.json.tmp"
+    temp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    temp.replace(target)
+
+
+def validate_mp4(path: Path, expected_seconds: float | None = None):
+    if not path.exists() or path.stat().st_size < 20000:
+        raise RuntimeError("FFmpeg output is missing or too small.")
+    probe = shutil.which("ffprobe")
+    if not probe:
+        raise RuntimeError("ffprobe is missing; cannot verify generated MP4.")
+    result = subprocess.run(
+        [probe, "-v", "error", "-show_entries",
+         "format=duration:stream=codec_type,codec_name,width,height",
+         "-of", "json", str(path)],
+        capture_output=True, text=True, timeout=30
+    )
+    if result.returncode:
+        raise RuntimeError("Generated MP4 failed ffprobe validation: " + (result.stderr or "")[-800:])
+    meta = json.loads(result.stdout or "{}")
+    streams = meta.get("streams", [])
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    duration = float(meta.get("format", {}).get("duration") or 0)
+    if not video or not audio or duration < 2:
+        raise RuntimeError("Generated MP4 is incomplete: video/audio stream or duration is missing.")
+    if expected_seconds and duration < expected_seconds * 0.65:
+        raise RuntimeError(f"Generated MP4 is too short ({duration:.1f}s; expected about {expected_seconds:.1f}s).")
+    return {"duration_seconds": round(duration, 2), "bytes": path.stat().st_size,
+            "video_codec": video.get("codec_name"), "width": video.get("width"),
+            "height": video.get("height"), "audio_codec": audio.get("codec_name")}
+
+
 def run_render_job(job: str, data: dict[str, Any], work: Path, output: Path):
-    with JOBS_LOCK:
-        JOBS[job]["status"] = "processing"
+    state = {"job_id": job, "status": "processing", "video_url": None, "warnings": []}
     try:
-        warnings = render(data, work, output)
+        save_job(job, state)
+        expected = sum(max(2, min(15, float(s.get("duration_seconds", 5)))) for s in data.get("scenes", []))
+        temp_output = output.with_name(output.stem + ".rendering.mp4")
+        warnings = render(data, work, temp_output)
+        media = validate_mp4(temp_output, expected)
+        temp_output.replace(output)
+        state.update({"status": "completed", "video_url": f"/videos/{job}.mp4",
+                      "warnings": warnings, "media": media,
+                      "message": "Render complete and MP4 integrity verified."})
+        save_job(job, state)
         with JOBS_LOCK:
-            JOBS[job].update({
-                "status": "completed",
-                "video_url": f"/videos/{job}.mp4",
-                "warnings": warnings,
-                "message": "Render complete. Review before publishing."
-            })
+            JOBS[job] = dict(state)
     except Exception as exc:
+        state.update({"status": "failed", "error": f"{type(exc).__name__}: {str(exc)[-1200:]}"})
+        save_job(job, state)
         with JOBS_LOCK:
-            JOBS[job].update({
-                "status": "failed",
-                "error": f"{type(exc).__name__}: {str(exc)[-1200:]}"
-            })
+            JOBS[job] = dict(state)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 @app.post("/render", status_code=202)
@@ -516,6 +558,7 @@ def create(body:Body,x_renderer_key:str|None=Header(default=None)):
             "video_url": None,
             "warnings": []
         }
+        save_job(job, dict(JOBS[job]))
     try:
         JOB_POOL.submit(run_render_job,job,data,work,output)
     except Exception as exc:
@@ -538,6 +581,37 @@ def create(body:Body,x_renderer_key:str|None=Header(default=None)):
 def render_status(job_id: str):
     with JOBS_LOCK:
         job = JOBS.get(job_id)
-        if job is None:
-            raise HTTPException(404,"Render job not found. The service may have restarted.")
-        return dict(job)
+    if job is None:
+        record = JOBS_DIR / f"{job_id}.json"
+        if record.exists():
+            try:
+                job = json.loads(record.read_text(encoding="utf-8"))
+            except Exception:
+                raise HTTPException(500, "Saved render status is unreadable.")
+        else:
+            video = VIDEOS / f"{job_id}.mp4"
+            if video.exists():
+                try:
+                    media = validate_mp4(video)
+                    job = {"job_id": job_id, "status": "completed",
+                           "video_url": f"/videos/{job_id}.mp4", "media": media,
+                           "warnings": [], "message": "Recovered completed MP4 after restart."}
+                except Exception as exc:
+                    job = {"job_id": job_id, "status": "failed", "error": str(exc)}
+            else:
+                raise HTTPException(404, "Render job not found.")
+        if job.get("status") in ("queued", "processing"):
+            video = VIDEOS / f"{job_id}.mp4"
+            if video.exists():
+                try:
+                    media = validate_mp4(video)
+                    job.update({"status": "completed", "video_url": f"/videos/{job_id}.mp4",
+                                "media": media, "message": "Recovered completed MP4 after restart."})
+                except Exception:
+                    job.update({"status": "failed", "error": "Render was interrupted by a service restart."})
+            else:
+                job.update({"status": "failed", "error": "Render was interrupted by a service restart; no valid MP4 was found."})
+            save_job(job_id, job)
+        with JOBS_LOCK:
+            JOBS[job_id] = dict(job)
+    return dict(job)
