@@ -277,6 +277,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "camera": "slow_push_in",
             "transition": "clean_end_card",
             "dialogue_te": f"{cta}! {name} ni ippude sampradinchandi.",
+            "dialogue_voice_te": f"{cta}! {name} ను ఇప్పుడే సంప్రదించండి.",
             "subtitle_te": cta,
             "board": {
                 "headline": name,
@@ -496,6 +497,9 @@ def _normalise(
             scene.get("dialogue_te", ""),
             "Mee business tho munduku vellandi!",
         )
+        dialogue_voice = str(scene.get("dialogue_voice_te") or "").strip()
+        if not _has_telugu_script(dialogue_voice):
+            dialogue_voice = ""
 
         subtitle = _safe_visible_text(
             scene.get("subtitle_te", "") or dialogue,
@@ -524,6 +528,7 @@ def _normalise(
                 scene.get("transition") or "soft_wipe"
             ),
             "dialogue_te": dialogue,
+            "dialogue_voice_te": dialogue_voice,
             "subtitle_te": subtitle,
             "board": {
                 "headline": headline,
@@ -587,7 +592,8 @@ Create EXACTLY FIVE scenes in this order:
 
 LANGUAGE REQUIREMENTS - VERY IMPORTANT:
 
-- All dialogue_te must be natural Roman Telugu.
+- All dialogue_te must be natural Roman Telugu for visible text.
+- All dialogue_voice_te must contain the same spoken narration in natural Telugu Unicode script, not transliteration, for the Telugu neural voice.
 - All subtitle_te must be natural Roman Telugu.
 - All board.headline text must be natural Roman Telugu.
 - All board.elements text must be natural Roman Telugu.
