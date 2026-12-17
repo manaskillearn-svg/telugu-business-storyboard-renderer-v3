@@ -1,0 +1,38 @@
+name: Render Telugu topic batch
+
+on:
+  push:
+    branches:
+      - render-batch
+    paths:
+      - .github/workflows/render-topic-batch.yml
+      - scripts/render_batch.py
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout batch branch
+        uses: actions/checkout@v4
+        with:
+          ref: render-batch
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Render three distinct reels
+        env:
+          RENDERER_API_KEY: ${{ secrets.RENDERER_API_KEY }}
+        run: python scripts/render_batch.py
+      - name: Save result links to branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add render-results.json
+          git commit -m "Save generated Telugu reel links" || exit 0
+          git push origin render-batch
