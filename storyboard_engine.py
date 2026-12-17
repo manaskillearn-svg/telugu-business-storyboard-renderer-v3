@@ -19,6 +19,12 @@ BASE_URL = os.getenv(
 MODEL = os.getenv("LLM_MODEL", "auto")
 API_KEY = os.getenv("LLM_API_KEY", "").strip()
 
+VERSION = "3.3.1"
+
+
+# --------------------------------------------------
+# REQUEST MODEL
+# --------------------------------------------------
 
 class StoryboardRequest(BaseModel):
     business_name: str = Field(min_length=2, max_length=100)
@@ -37,6 +43,10 @@ class StoryboardRequest(BaseModel):
     language: str = Field(default="te", max_length=8)
 
 
+# --------------------------------------------------
+# FALLBACK STORYBOARD
+# --------------------------------------------------
+
 def _fallback(req: StoryboardRequest) -> dict[str, Any]:
     name = req.business_name.strip()
     product = req.product_or_service.strip() or req.business_type
@@ -44,9 +54,16 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         req.customer_problem.strip()
         or "సరైన సేవను కనుగొనడంలో కస్టమర్ ఇబ్బంది పడుతున్నారు"
     )
-    benefit = req.key_benefit.strip() or "నమ్మకమైన సేవ, సులభమైన అనుభవం"
+    benefit = (
+        req.key_benefit.strip()
+        or "నమ్మకమైన సేవ, సులభమైన అనుభవం"
+    )
     offer = req.offer.strip()
-    place = f" — {req.location.strip()}" if req.location.strip() else ""
+    place = (
+        f" — {req.location.strip()}"
+        if req.location.strip()
+        else ""
+    )
 
     scenes = [
         {
@@ -55,8 +72,8 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 4,
             "purpose": "Grab attention with a relatable customer moment",
             "visual_prompt": (
-                f"Illustrated local customer noticing a need related to "
-                f"{product}; expressive face, clear shop environment{place}"
+                f"Illustrated customer noticing a need related to {product}. "
+                f"Expressive face, detailed everyday environment{place}."
             ),
             "presenter_action": "presenter_turns_toward_customer_and_points",
             "camera": "slow_push_in",
@@ -77,8 +94,8 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 5,
             "purpose": "Show the customer's problem clearly",
             "visual_prompt": (
-                f"Illustrated customer experiencing this problem: {problem}; "
-                "detailed everyday setting, readable visual storytelling"
+                f"Illustrated customer experiencing this problem: {problem}. "
+                "Detailed environment, expressive emotions, clear storytelling."
             ),
             "presenter_action": "presenter_explains_with_open_hand",
             "camera": "pan_right",
@@ -97,7 +114,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "purpose": "Introduce the business as the solution",
             "visual_prompt": (
                 f"Warm illustrated reveal of {name}, showing {product} "
-                f"in a believable business environment{place}"
+                f"in a believable business environment{place}."
             ),
             "presenter_action": "presenter_points_to_business",
             "camera": "gentle_push_in",
@@ -118,9 +135,9 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 5,
             "purpose": "Show a concrete customer benefit or offer",
             "visual_prompt": (
-                f"Illustrated happy customer receiving {product}; "
-                f"show the benefit: {benefit}; "
-                "use a distinct scene composition"
+                f"Illustrated happy customer receiving {product}. "
+                f"Show the benefit: {benefit}. "
+                "Use a distinct composition and environment."
             ),
             "presenter_action": "presenter_smiles_and_gestures_to_benefit",
             "camera": "subtle_camera_drift",
@@ -141,9 +158,9 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 4,
             "purpose": "Finish with a clear next step",
             "visual_prompt": (
-                f"Bright illustrated closing scene featuring {name}, "
-                "presenter inviting the viewer to take action, "
-                "clean business backdrop"
+                f"Bright illustrated closing scene featuring {name}. "
+                "Presenter invites the viewer to take action. "
+                "Clean professional business backdrop."
             ),
             "presenter_action": "presenter_invites_viewer",
             "camera": "slow_push_in",
@@ -152,13 +169,15 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "subtitle_te": req.call_to_action,
             "board": {
                 "headline": name,
-                "elements": [{"text": req.call_to_action}],
+                "elements": [
+                    {"text": req.call_to_action},
+                ],
             },
         },
     ]
 
     return {
-        "version": "3.3.0",
+        "version": VERSION,
         "style": "illustrated_storytelling",
         "format": "1080x1920",
         "fps": 30,
@@ -181,35 +200,127 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
     }
 
 
-def _extract_json(text: str) -> dict[str, Any]:
-    cleaned = text.strip()
-    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.I)
-    cleaned = re.sub(r"\s*```$", "", cleaned)
+# --------------------------------------------------
+# JSON EXTRACTION
+# --------------------------------------------------
 
+def _extract_json(text: str) -> dict[str, Any]:
+    if not isinstance(text, str):
+        raise ValueError("Model response content is not text")
+
+    cleaned = text.strip()
+
+    if not cleaned:
+        raise ValueError("Model returned empty content")
+
+    # Remove Markdown code fences.
+    cleaned = re.sub(
+        r"^\s*```(?:json)?\s*",
+        "",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    cleaned = re.sub(r"\s*```\s*$", "", cleaned)
+
+    # First attempt: entire response is JSON.
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError:
+        data = None
+
+    # Second attempt: find a JSON object inside surrounding text.
+    if data is None:
         start = cleaned.find("{")
-        end = cleaned.rfind("}")
 
-        if start < 0 or end <= start:
-            raise ValueError("Model did not return a JSON object")
+        if start < 0:
+            raise ValueError(
+                "No JSON object found in model response: "
+                + cleaned[:1200]
+            )
 
-        data = json.loads(cleaned[start:end + 1])
+        depth = 0
+        in_string = False
+        escaped = False
+        end = -1
+
+        for index in range(start, len(cleaned)):
+            char = cleaned[index]
+
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == '"':
+                    in_string = False
+                continue
+
+            if char == '"':
+                in_string = True
+            elif char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+
+                if depth == 0:
+                    end = index
+                    break
+
+        if end < 0:
+            raise ValueError(
+                "Incomplete JSON object in model response: "
+                + cleaned[:1200]
+            )
+
+        try:
+            data = json.loads(cleaned[start:end + 1])
+        except json.JSONDecodeError as exc:
+            raise ValueError(
+                f"Invalid JSON returned by model: {exc}. "
+                f"Response: {cleaned[:1200]}"
+            )
+
+    # Handle a JSON-encoded string containing another JSON object.
+    if isinstance(data, str):
+        if data.strip() == cleaned:
+            raise ValueError("Model returned a JSON string, not an object")
+        return _extract_json(data)
 
     if not isinstance(data, dict):
-        raise ValueError("Storyboard must be a JSON object")
+        raise ValueError(
+            f"Expected JSON object, received {type(data).__name__}. "
+            f"Response: {cleaned[:1200]}"
+        )
+
+    # Handle common wrapper formats.
+    if isinstance(data.get("storyboard"), dict):
+        return data["storyboard"]
+
+    if isinstance(data.get("data"), dict):
+        nested = data["data"]
+        if isinstance(nested.get("storyboard"), dict):
+            return nested["storyboard"]
+        if isinstance(nested.get("scenes"), list):
+            return nested
 
     return data
 
+
+# --------------------------------------------------
+# NORMALISE AI STORYBOARD
+# --------------------------------------------------
 
 def _normalise(
     data: dict[str, Any],
     req: StoryboardRequest,
 ) -> dict[str, Any]:
+
     scenes = data.get("scenes")
 
-    if not isinstance(scenes, list) or not 3 <= len(scenes) <= 7:
+    if not isinstance(scenes, list):
+        raise ValueError("AI response does not contain a scenes list")
+
+    if not 3 <= len(scenes) <= 7:
         raise ValueError("AI storyboard must contain 3 to 7 scenes")
 
     clean_scenes = []
@@ -236,18 +347,42 @@ def _normalise(
         except (ValueError, TypeError):
             duration = 5
 
+        duration = max(3, min(8, duration))
+
+        clean_elements = []
+
+        for item in elements[:4]:
+            if isinstance(item, dict):
+                clean_elements.append({
+                    "text": str(item.get("text", "")),
+                })
+            else:
+                clean_elements.append({
+                    "text": str(item),
+                })
+
         clean_scenes.append({
-            "id": str(scene.get("id") or f"scene_{index + 1:02d}"),
+            "id": str(
+                scene.get("id")
+                or f"scene_{index + 1:02d}"
+            ),
             "type": str(scene.get("type") or "story"),
-            "duration_seconds": max(3, min(8, duration)),
+            "duration_seconds": duration,
             "purpose": str(scene.get("purpose") or ""),
             "visual_prompt": str(scene.get("visual_prompt") or ""),
             "presenter_action": str(
-                scene.get("presenter_action") or "presenter_explains"
+                scene.get("presenter_action")
+                or "presenter_explains"
             ),
-            "camera": str(scene.get("camera") or "slow_push_in"),
-            "transition": str(scene.get("transition") or "soft_wipe"),
-            "dialogue_te": str(scene.get("dialogue_te") or ""),
+            "camera": str(
+                scene.get("camera") or "slow_push_in"
+            ),
+            "transition": str(
+                scene.get("transition") or "soft_wipe"
+            ),
+            "dialogue_te": str(
+                scene.get("dialogue_te") or ""
+            ),
             "subtitle_te": str(
                 scene.get("subtitle_te")
                 or scene.get("dialogue_te")
@@ -255,16 +390,7 @@ def _normalise(
             ),
             "board": {
                 "headline": str(board.get("headline") or ""),
-                "elements": [
-                    {
-                        "text": (
-                            str(item.get("text", ""))
-                            if isinstance(item, dict)
-                            else str(item)
-                        )
-                    }
-                    for item in elements[:4]
-                ],
+                "elements": clean_elements,
             },
         })
 
@@ -274,7 +400,7 @@ def _normalise(
         )
 
     return {
-        "version": "3.3.0",
+        "version": VERSION,
         "style": "illustrated_storytelling",
         "format": "1080x1920",
         "fps": 30,
@@ -299,53 +425,90 @@ def _normalise(
     }
 
 
+# --------------------------------------------------
+# FREE LLM API REQUEST
+# --------------------------------------------------
+
 def _ask_model(req: StoryboardRequest) -> dict[str, Any]:
+
     prompt = f"""
-Create a polished Telugu vertical business advertisement storyboard.
+You are directing a professional illustrated Telugu business advertisement.
 
-Return ONLY valid JSON. No markdown and no explanation.
+Create EXACTLY FIVE scenes in this order:
+1. hook
+2. problem
+3. solution
+4. benefit
+5. cta
 
-Use exactly 5 scenes in this order:
-hook, problem, solution, benefit, cta.
+OUTPUT REQUIREMENTS:
+- Return one valid JSON object only.
+- Do not use Markdown code fences.
+- Do not write explanations before or after JSON.
+- All dialogue_te and subtitle_te must be natural Telugu.
+- Do not leave English sentences untranslated.
+- Keep Telugu sentences short and conversational.
+- Do not invent business claims, prices or guarantees.
+- Use illustrated storytelling, not stick figures.
+- Use expressive characters and detailed environments.
+- Every scene must have a different composition.
+- Maintain one consistent presenter character.
+- Describe visual actions, not static presentation slides.
+- Use clear, specific visual prompts.
 
-The visual direction is illustrated storytelling:
-- Expressive illustrated people.
-- Specific business environments.
-- Distinct compositions and actions in every scene.
-- Consistent main presenter.
-- No stick figures.
-- Do not describe a static slide deck.
+JSON STRUCTURE:
+{{
+  "scenes": [
+    {{
+      "id": "scene_01",
+      "type": "hook",
+      "duration_seconds": 4,
+      "purpose": "Scene purpose",
+      "visual_prompt": "Detailed illustration description",
+      "presenter_action": "presenter action",
+      "camera": "slow_push_in",
+      "transition": "quick_illustrated_reveal",
+      "dialogue_te": "సహజమైన తెలుగు మాటలు",
+      "subtitle_te": "తెలుగు సబ్‌టైటిల్",
+      "board": {{
+        "headline": "చిన్న శీర్షిక",
+        "elements": [
+          {{"text": "చిన్న వాక్యం"}}
+        ]
+      }}
+    }}
+  ]
+}}
 
-Write natural, concise Telugu dialogue_te and subtitle_te.
+Each duration must be between 3 and 8 seconds.
+Each scene must include all required fields.
+Board elements must be short.
 
-Make each scene render-compatible and include:
-id, type, duration_seconds, purpose, visual_prompt,
-presenter_action, camera, transition, dialogue_te,
-subtitle_te, board: {{headline, elements:[{{text}}]}}.
-
-Each duration must be 3 to 8 seconds.
-Keep board elements short.
-
-Business details:
-Business: {req.business_name}
-Type: {req.business_type}
-Product/service: {req.product_or_service}
+BUSINESS INFORMATION:
+Business name: {req.business_name}
+Business type: {req.business_type}
+Product or service: {req.product_or_service}
 Target customer: {req.target_customer}
 Customer problem: {req.customer_problem}
 Main benefit: {req.key_benefit}
 Offer: {req.offer}
 Location: {req.location}
 Call to action: {req.call_to_action}
+
+Language: Telugu
+Visual style: Illustrated storytelling
+Video format: 1080x1920 vertical advertisement
 """
 
-    payload = json.dumps({
+    payload = {
         "model": MODEL,
         "messages": [
             {
                 "role": "system",
                 "content": (
-                    "You are an expert Telugu ad scriptwriter "
-                    "and storyboard director. Output valid JSON only."
+                    "You are a professional Telugu advertising "
+                    "scriptwriter and storyboard director. "
+                    "Return valid JSON only."
                 ),
             },
             {
@@ -354,10 +517,16 @@ Call to action: {req.call_to_action}
             },
         ],
         "temperature": 0.7,
-    }).encode("utf-8")
+    }
+
+    encoded_payload = json.dumps(
+        payload,
+        ensure_ascii=False,
+    ).encode("utf-8")
 
     headers = {
         "Content-Type": "application/json",
+        "Accept": "application/json",
     }
 
     if API_KEY:
@@ -365,28 +534,68 @@ Call to action: {req.call_to_action}
 
     request = urllib.request.Request(
         f"{BASE_URL}/chat/completions",
-        data=payload,
+        data=encoded_payload,
         headers=headers,
         method="POST",
     )
 
-    with urllib.request.urlopen(request, timeout=45) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    with urllib.request.urlopen(
+        request,
+        timeout=60,
+    ) as response:
+        response_text = response.read().decode(
+            "utf-8",
+            errors="replace",
+        )
 
-    content = result["choices"][0]["message"]["content"]
+    result = json.loads(response_text)
+
+    if not isinstance(result, dict):
+        raise ValueError("FreeLLMAPI returned an invalid response")
+
+    choices = result.get("choices")
+
+    if not isinstance(choices, list) or not choices:
+        raise ValueError(
+            "FreeLLMAPI response has no choices: "
+            + response_text[:1000]
+        )
+
+    first_choice = choices[0]
+
+    if not isinstance(first_choice, dict):
+        raise ValueError("Invalid model choice format")
+
+    message = first_choice.get("message", {})
+
+    if not isinstance(message, dict):
+        raise ValueError("Model response has no valid message")
+
+    content = message.get("content")
 
     if isinstance(content, list):
         content = "".join(
-            part.get("text", "")
+            str(part.get("text", ""))
             for part in content
             if isinstance(part, dict)
         )
 
-    return _extract_json(str(content))
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError(
+            "Model returned empty content. "
+            f"Response: {str(message)[:1000]}"
+        )
 
+    return _extract_json(content)
+
+
+# --------------------------------------------------
+# STORYBOARD API ENDPOINT
+# --------------------------------------------------
 
 @router.post("/storyboard")
 def create_storyboard(req: StoryboardRequest):
+
     try:
         generated = _ask_model(req)
         storyboard = _normalise(generated, req)
@@ -398,6 +607,7 @@ def create_storyboard(req: StoryboardRequest):
         }
 
     except urllib.error.HTTPError as exc:
+
         error_body = exc.read().decode(
             "utf-8",
             errors="replace",
@@ -412,12 +622,24 @@ def create_storyboard(req: StoryboardRequest):
             "storyboard": _fallback(req),
         }
 
-    except Exception as exc:
+    except urllib.error.URLError as exc:
+
         return {
             "ok": True,
             "source": "fallback",
             "warning": (
-                f"{type(exc).__name__}: {str(exc)[:500]}"
+                f"FreeLLMAPI connection error: {str(exc)[:500]}"
+            ),
+            "storyboard": _fallback(req),
+        }
+
+    except Exception as exc:
+
+        return {
+            "ok": True,
+            "source": "fallback",
+            "warning": (
+                f"{type(exc).__name__}: {str(exc)[:1200]}"
             ),
             "storyboard": _fallback(req),
         }
