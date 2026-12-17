@@ -25,7 +25,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.7.0"
+VERSION = "3.8.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
@@ -265,25 +265,136 @@ def cta_art(d, brand):
     centered(d,"MANA SKILL",900,font(76),(35,65,85),800)
 
 
-def scene_art(canvas, scene, index, brand):
-    # No person is drawn here. The animated presenter is a separate FFmpeg overlay.
+def _draw_person(d, cx, cy, scale, brand, pose="neutral"):
+    """Reusable clean vector customer silhouette; deliberately not a mascot."""
+    r = int(43 * scale)
+    skin = (232, 184, 151, 255)
+    d.ellipse((cx-r, cy-r*2, cx+r, cy), fill=skin)
+    d.rounded_rectangle((cx-int(76*scale), cy, cx+int(76*scale), cy+int(210*scale)),
+                        radius=int(35*scale), fill=(*brand, 255))
+    if pose == "worried":
+        d.arc((cx-r//2, cy-r, cx+r//2, cy-r//3), 195, 345, fill=(65,45,45,255), width=max(3,int(5*scale)))
+        d.line((cx-int(25*scale),cy+int(50*scale),cx-int(5*scale),cy+int(65*scale)),fill=(255,255,255,220),width=max(3,int(7*scale)))
+    elif pose == "happy":
+        d.arc((cx-int(25*scale), cy-r, cx+int(25*scale), cy-r//3), 10, 170, fill=(90,45,40,255), width=max(3,int(5*scale)))
+    d.line((cx-int(35*scale),cy+int(205*scale),cx-int(52*scale),cy+int(320*scale)),fill=(24,39,55,255),width=max(8,int(23*scale)))
+    d.line((cx+int(35*scale),cy+int(205*scale),cx+int(52*scale),cy+int(320*scale)),fill=(24,39,55,255),width=max(8,int(23*scale)))
+
+
+def _draw_business_object(d, kind, brand, scene_type):
+    """Topic-aware hero illustrations built from clean shapes, not decorative pseudo-copy."""
+    white=(248,250,252,255); ink=(24,39,56,255); gold=(245,190,92,255)
+    # Large stage-specific focal point, with a different silhouette for each industry.
+    if kind == "food":
+        d.rounded_rectangle((245,820,835,1100),radius=55,fill=(245,247,241,255),outline=ink,width=12)
+        d.ellipse((330,640,750,1010),fill=(255,255,255,255),outline=ink,width=12)
+        d.ellipse((390,700,690,950),fill=(94,145,82,255))
+        d.ellipse((470,745,610,885),fill=(211,91,67,255))
+        for x,y in [(435,770),(635,820),(520,900)]:
+            d.ellipse((x-25,y-25,x+25,y+25),fill=gold)
+        d.line((760,650,880,1050),fill=(210,220,225,255),width=18)
+    elif kind == "education":
+        d.rounded_rectangle((250,610,830,1050),radius=30,fill=ink,outline=white,width=14)
+        d.rounded_rectangle((285,645,795,1000),radius=18,fill=(105,185,194,255))
+        d.polygon([(350,900),(450,780),(540,855),(680,700)],fill=(255,255,255,220))
+        d.line((350,900,450,780,540,855,680,700),fill=gold,width=18)
+        for x in (390,530,670):
+            d.ellipse((x-18,920,x+18,956),fill=white)
+        d.rounded_rectangle((470,1050,610,1120),radius=15,fill=(190,200,207,255))
+    elif kind == "retail":
+        d.rounded_rectangle((270,600,810,1110),radius=35,fill=(249,245,236,255),outline=ink,width=12)
+        d.rectangle((270,700,810,820),fill=(*brand,255))
+        for x,c in [(340,(226,105,95,255)),(500,(91,154,180,255)),(660,(220,174,88,255))]:
+            d.rounded_rectangle((x,850,x+115,1030),radius=20,fill=c)
+            d.arc((x+15,820,x+100,930),180,360,fill=ink,width=10)
+        d.line((230,1115,850,1115),fill=ink,width=16)
+    elif kind == "salon":
+        d.rounded_rectangle((300,570,780,1130),radius=50,fill=(235,229,220,255),outline=ink,width=12)
+        d.ellipse((410,650,670,910),fill=(232,184,151,255),outline=ink,width=10)
+        d.pieslice((395,625,685,925),180,350,fill=(45,42,46,255))
+        d.rounded_rectangle((390,900,690,1060),radius=45,fill=(*brand,255))
+        d.line((710,700,850,560),fill=(210,220,225,255),width=22)
+        d.ellipse((815,525,875,585),fill=gold)
+    elif kind == "agriculture":
+        d.rectangle((0,1000,W,1350),fill=(77,139,83,255))
+        for x in range(120,1050,160):
+            d.line((x,1200,x+35,780),fill=(61,111,65,255),width=18)
+            d.ellipse((x-65,760,x+15,900),fill=(126,184,93,255))
+            d.ellipse((x+10,850,x+95,990),fill=(145,197,105,255))
+        d.ellipse((700,470,940,710),fill=gold)
+        d.arc((80,820,520,1220),180,360,fill=(228,190,112,255),width=20)
+    elif kind == "fitness":
+        d.rounded_rectangle((260,650,820,1080),radius=45,fill=(29,43,59,255))
+        d.line((340,850,740,850),fill=white,width=30)
+        for x in (360,720):
+            d.rounded_rectangle((x-45,740,x+45,960),radius=18,fill=(*brand,255))
+        d.ellipse((420,560,660,800),outline=gold,width=22)
+    elif kind == "technology":
+        d.rounded_rectangle((230,620,850,1080),radius=38,fill=(24,37,55,255),outline=white,width=14)
+        d.rounded_rectangle((270,660,810,1030),radius=20,fill=(100,174,190,255))
+        d.line((330,940,450,830,550,890,720,740),fill=gold,width=20)
+        d.ellipse((690,710,750,770),fill=white)
+        d.rounded_rectangle((470,1080,610,1150),radius=14,fill=(190,201,208,255))
+    else:
+        d.rounded_rectangle((280,650,800,1100),radius=55,fill=white,outline=ink,width=12)
+        d.ellipse((430,760,650,980),fill=(*brand,255))
+        d.line((470,870,535,935,650,800),fill=white,width=24)
+
+
+def scene_art(canvas, scene, index, brand, data):
+    """Compose a different business-relevant visual for each storyboard beat."""
     d=ImageDraw.Draw(canvas,"RGBA")
     typ=str(scene.get("type","")).lower()
     prompt=str(scene.get("visual_prompt","")).lower()
-    if typ=="hook" or any(k in prompt for k in ("street","city","town")):
-        city(d,brand)
-        rounded(d,(335,1080,420,1235),14,(24,35,49,255),outline="white",width=5)
-        rounded(d,(345,1095,410,1215),8,(95,180,194,255))
-    elif typ=="problem" or any(k in prompt for k in ("messy","confus","question","desk")):
-        desk(d,brand)
-    elif typ=="solution" or any(k in prompt for k in ("studio","module","course","screen")):
-        studio(d,brand)
-    elif typ=="benefit" or any(k in prompt for k in ("confident","analytics","success","e-commerce")):
-        success(d,brand)
-    elif typ=="cta":
-        cta_art(d,brand)
+    project=data.get("project",{}) or {}
+    industry=" ".join(str(project.get(k,"")) for k in ("business_type","product_or_service","business_name")).lower()
+    words=industry+" "+prompt
+    if any(k in words for k in ("restaurant","food","cafe","coffee","bakery","hotel","tiffin","meal")): kind="food"
+    elif any(k in words for k in ("school","course","learn","student","training","education","tuition","skill")): kind="education"
+    elif any(k in words for k in ("shop","store","retail","product","fashion","clothing","market","ecommerce","e-commerce")): kind="retail"
+    elif any(k in words for k in ("salon","beauty","hair","spa","makeup")): kind="salon"
+    elif any(k in words for k in ("farm","agri","crop","farmer","organic","dairy")): kind="agriculture"
+    elif any(k in words for k in ("gym","fitness","yoga","workout","health club")): kind="fitness"
+    elif any(k in words for k in ("software","app","tech","digital","website","ai","computer")): kind="technology"
+    else: kind="service"
+
+    # Stage-specific framing makes the same business feel like a short story.
+    if typ=="hook":
+        d.ellipse((760,300,1080,620),fill=(*brand,65))
+        _draw_person(d,330,720,1.05,brand,"worried")
+        _draw_business_object(d,kind,brand,typ)
+        rounded(d,(630,470,970,610),32,(255,255,255,245),outline=(*brand,255),width=5)
+        d.ellipse((680,510,735,565),fill=(225,93,80,255))
+        d.line((708,520,708,548),fill="white",width=8)
+        d.ellipse((703,555,713,565),fill="white")
+    elif typ=="problem":
+        d.rectangle((0,1150,W,1380),fill=(34,42,57,255))
+        _draw_person(d,260,700,0.95,brand,"worried")
+        _draw_business_object(d,kind,brand,typ)
+        for x,y in [(760,420),(890,560),(710,690)]:
+            d.ellipse((x-34,y-34,x+34,y+34),fill=(238,112,99,235))
+            d.line((x-13,y-13,x+13,y+13),fill="white",width=8)
+            d.line((x+13,y-13,x-13,y+13),fill="white",width=8)
+    elif typ=="solution":
+        _draw_business_object(d,kind,brand,typ)
+        _draw_person(d,825,760,0.85,brand,"happy")
+        d.ellipse((120,500,310,690),fill=(*brand,255))
+        d.line((170,590,220,640,275,540),fill="white",width=18)
+    elif typ=="benefit":
+        _draw_business_object(d,kind,brand,typ)
+        _draw_person(d,280,720,0.9,brand,"happy")
+        d.ellipse((760,400,1010,650),fill=(250,204,110,255))
+        d.line((820,535,875,590,965,465),fill=(40,92,68,255),width=24)
+        for x,h in [(650,140),(760,230),(870,330)]:
+            rounded(d,(x,1190-h,x+72,1190),18,(*brand,220))
     else:
-        (desk if index%2 else studio)(d,brand)
+        # Final brand frame: uncluttered logo-like geometry, CTA is only in the text strip.
+        for r in (360,270,180):
+            d.ellipse((540-r,790-r,540+r,790+r),outline=(*brand,150),width=13)
+        d.rounded_rectangle((310,570,770,1010),radius=80,fill=(255,255,255,245),outline=(*brand,255),width=8)
+        d.ellipse((420,650,660,890),fill=(*brand,255))
+        d.text((475,700),"MS",font=font(105),fill="white")
+        d.text((360,1070),"MANA SKILL",font=font(54),fill=(35,65,85,255))
 
 
 def draw_scene(data, scene, index, total, path):
@@ -308,7 +419,7 @@ def draw_scene(data, scene, index, total, path):
         d.ellipse((x-r, y-r, x+r, y+r), fill=(*brand, 75))
 
     # Scene-specific artwork is the hero, not a background behind a mascot.
-    scene_art(canvas, scene, index, brand)
+    scene_art(canvas, scene, index, brand, data)
     d = ImageDraw.Draw(canvas, "RGBA")
 
     # Header and progress marker.
