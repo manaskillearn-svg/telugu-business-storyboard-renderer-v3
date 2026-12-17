@@ -170,6 +170,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
                 f"Mee business gurinchi customers ki telusa? "
                 f"{name} tho parichayam avvandi!"
             ),
+            "dialogue_voice_te": f"మీ వ్యాపారం గురించి కస్టమర్లకు తెలుసా? {name} తో పరిచయం అవ్వండి!",
             "subtitle_te": f"{name} - Mee avasaraniki oka manchi choice",
             "board": {
                 "headline": name,
@@ -197,6 +198,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
                 "Mee customers ee samasyani edurkontunnara? "
                 f"{problem}"
             ),
+            "dialogue_voice_te": f"మీ కస్టమర్లు ఈ సమస్యను ఎదుర్కొంటున్నారా? {problem}",
             "subtitle_te": problem,
             "board": {
                 "headline": "Mee customers samasya",
@@ -224,6 +226,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
                 f"Ee samasyaki oka manchi solution - {name}. "
                 f"Meeku andinche service: {product}."
             ),
+            "dialogue_voice_te": f"ఈ సమస్యకు ఒక మంచి పరిష్కారం {name}. మీకు అందించే సేవ: {product}.",
             "subtitle_te": f"{name} - Mee kosam oka solution",
             "board": {
                 "headline": "Mee solution",
@@ -252,6 +255,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
                 f"{benefit}. "
                 + (f"{offer}." if offer else "Mee avasaraniki tagina service.")
             ),
+            "dialogue_voice_te": f"{benefit}. " + (f"{offer}." if offer else "మీ అవసరానికి తగిన సేవ."),
             "subtitle_te": benefit,
             "board": {
                 "headline": "Meeku kalige prayojanam",
