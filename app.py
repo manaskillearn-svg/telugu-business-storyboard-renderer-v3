@@ -27,7 +27,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.13.0"
+VERSION = "3.14.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -507,7 +507,7 @@ def camera_filter(scene, frames):
 
 
 def call(cmd):
-    p=subprocess.run(cmd,capture_output=True,text=True,timeout=900)
+    p=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
     if p.returncode:
         raise RuntimeError((p.stderr or p.stdout)[-2500:])
 
@@ -614,7 +614,7 @@ def render(data, work, output):
                 "ffmpeg", "-y", "-loop", "1", "-i", str(png), "-i", str(mp3),
                 "-vf", f"{vf},{visual_fade}", "-map", "0:v", "-map", "1:a",
                 "-af", f"{audio_fade},apad,atrim=0:{duration}", "-t", str(duration),
-                "-r", str(FPS), "-c:v", "libx264", "-preset", "veryfast",
+                "-r", str(FPS), "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast",
                 "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
                 "-shortest", str(mp4)
             ]
@@ -624,7 +624,7 @@ def render(data, work, output):
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
                 "-vf", f"{vf},{visual_fade}", "-map", "0:v", "-map", "1:a",
                 "-af", audio_fade, "-t", str(duration), "-r", str(FPS),
-                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-shortest", str(mp4)
             ]
         call(cmd)
