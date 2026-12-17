@@ -11,13 +11,16 @@ from pydantic import BaseModel
 from PIL import Image, ImageDraw, ImageFont
 from gtts import gTTS
 
+# Keep storyboard_engine.py in the same folder as this file.
+from storyboard_engine import router as storyboard_router
+
 BASE = Path(__file__).parent
 VIDEOS = Path(os.getenv("VIDEO_DIR", str(BASE / "videos")))
 VIDEOS.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.2.0"
+VERSION = "3.3.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 FONT_CANDIDATES = [
     "/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf",
@@ -27,6 +30,7 @@ FONT_PATH = next((p for p in FONT_CANDIDATES if Path(p).exists()), FONT_CANDIDAT
 
 app = FastAPI(title="Telugu Business Storyboard Renderer", version=VERSION)
 app.mount("/videos", StaticFiles(directory=str(VIDEOS)), name="videos")
+app.include_router(storyboard_router)
 
 
 class Body(BaseModel):
@@ -34,15 +38,21 @@ class Body(BaseModel):
 
 
 def font(size: int):
+    # Prefer RAQM for Telugu shaping; retry the same font without RAQM if unavailable.
     try:
         return ImageFont.truetype(FONT_PATH, size, layout_engine=ImageFont.Layout.RAQM)
     except Exception:
-        return ImageFont.load_default()
+        try:
+            return ImageFont.truetype(FONT_PATH, size)
+        except Exception:
+            return ImageFont.load_default()
 
 
 def color(value, default=(35, 110, 155)):
     try:
         value = str(value).lstrip("#")
+        if len(value) != 6:
+            return default
         return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
     except Exception:
         return default
@@ -90,22 +100,18 @@ def presenter_fallback(draw, cx, cy, accent):
 
 
 def paste_presenter(canvas, draw, brand):
-    """Place the transparent presenter in a dedicated left column; never cover the board."""
+    """Place transparent presenter in a dedicated left column."""
     if not PRESENTER_PATH.exists():
         presenter_fallback(draw, 165, 1110, brand)
         return
     try:
         character = Image.open(PRESENTER_PATH).convert("RGBA")
-        alpha = character.getchannel("A")
-        bbox = alpha.getbbox()
+        bbox = character.getchannel("A").getbbox()
         if bbox:
             character = character.crop(bbox)
-
-        # The left column is 300 px wide; constrain both dimensions to preserve the board.
         max_w, max_h = 300, 820
         scale = min(max_w / character.width, max_h / character.height)
-        new_size = (max(1, int(character.width * scale)),
-                    max(1, int(character.height * scale)))
+        new_size = (max(1, int(character.width * scale)), max(1, int(character.height * scale)))
         character = character.resize(new_size, Image.Resampling.LANCZOS)
         x = 12
         y = 650 + max(0, (max_h - character.height) // 2)
@@ -120,7 +126,6 @@ def draw_scene(data, scene, index, total, output_path):
             (238, 246, 244), (245, 241, 247)][index % 5]
     canvas = Image.new("RGBA", (W, H), tint + (255,))
     draw = ImageDraw.Draw(canvas)
-
     draw.rectangle((0, 1270, W, H), fill=(224, 232, 238, 255))
     draw.ellipse((790, 100, 1240, 550),
                  fill=tuple(min(255, c + 65) for c in brand) + (255,))
@@ -130,7 +135,6 @@ def draw_scene(data, scene, index, total, output_path):
     draw.rounded_rectangle((55, 50, 1025, 145), radius=28, fill="white")
     draw.text((90, 78), business[:35], font=font(34), fill=(35, 45, 58))
 
-    # Board moved right to create a dedicated presenter column.
     draw.rounded_rectangle((345, 285, 1025, 1190), radius=38,
                            fill="white", outline=(205, 216, 225), width=5)
     draw.rounded_rectangle((375, 320, 995, 410), radius=24, fill=brand)
@@ -139,7 +143,6 @@ def draw_scene(data, scene, index, total, output_path):
     board = scene.get("board", {})
     headline = board.get("headline") or scene.get("purpose", "")
     centered(draw, headline, 475, font(48), (32, 44, 58), 560)
-
     y = 700
     for item in board.get("elements", [])[:4]:
         text = item.get("text", "") if isinstance(item, dict) else str(item)
@@ -154,16 +157,13 @@ def draw_scene(data, scene, index, total, output_path):
 
     paste_presenter(canvas, draw, brand)
     draw = ImageDraw.Draw(canvas)
-
     subtitle = scene.get("subtitle_te") or scene.get("dialogue_te", "")
     draw.rounded_rectangle((55, 1505, 1025, 1710), radius=30, fill=(24, 32, 44))
     centered(draw, subtitle, 1555, font(40), "white", 860)
-
     cta = data.get("branding", {}).get("cta", "మరిన్ని వివరాలకు సంప్రదించండి")
     draw.rounded_rectangle((120, 1760, 960, 1865), radius=30, fill=brand)
     centered(draw, cta, 1790, font(34),
              color(data.get("branding", {}).get("text_color", "#FFFFFF"), (255, 255, 255)), 760)
-
     canvas.convert("RGB").save(output_path, quality=95)
 
 
@@ -192,10 +192,8 @@ def render(data, work, output):
             warnings.append(f"Scene {index + 1}: voiceover unavailable ({type(exc).__name__}); silent audio used.")
 
         frames = int(duration * FPS)
-        video_filter = (
-            f"scale=1200:2134,zoompan=z='min(zoom+0.0007,1.04)':"
-            f"d={frames}:s=1080x1920:fps={FPS},format=yuv420p"
-        )
+        video_filter = (f"scale=1200:2134,zoompan=z='min(zoom+0.0007,1.04)':"
+                        f"d={frames}:s=1080x1920:fps={FPS},format=yuv420p")
         if has_voice:
             command = ["ffmpeg", "-y", "-loop", "1", "-i", str(png), "-i", str(mp3),
                        "-vf", video_filter, "-af", f"apad,atrim=0:{duration}",
@@ -212,7 +210,7 @@ def render(data, work, output):
         clips.append(mp4)
 
     concat_file = work / "concat.txt"
-    concat_file.write_text("".join(f"file '{clip}'\n" for clip in clips))
+    concat_file.write_text("".join(f"file '{clip}'\n" for clip in clips), encoding="utf-8")
     call(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
           "-c", "copy", "-movflags", "+faststart", str(output)])
     return warnings
@@ -232,6 +230,7 @@ def health():
         "ffmpeg": bool(shutil.which("ffmpeg")),
         "telugu_font": Path(FONT_PATH).exists(),
         "presenter_asset": PRESENTER_PATH.exists(),
+        "storyboard_endpoint": True,
     }
 
 
