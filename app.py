@@ -1,4 +1,5 @@
 import os
+import asyncio
 import uuid
 import shutil
 import subprocess
@@ -14,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from PIL import Image, ImageDraw, ImageFont
 from gtts import gTTS
+import edge_tts
 
 from storyboard_engine import router as storyboard_router
 
@@ -28,6 +30,7 @@ W, H, FPS = 1080, 1920, 30
 VERSION = "3.9.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
+TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
 TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
 
 LATIN_FONTS = [
@@ -546,6 +549,25 @@ def _probe_audio_seconds(path: Path) -> float:
         return 0.0
 
 
+
+async def _save_neural_voice(text: str, path: Path, scene_type: str):
+    rates = {"hook": "+4%", "problem": "-3%", "solution": "-1%", "benefit": "+3%", "cta": "-2%"}
+    communicate = edge_tts.Communicate(text=text, voice=TTS_VOICE,
+        rate=rates.get(scene_type, "+0%"), pitch="+0Hz", volume="+0%")
+    await communicate.save(str(path))
+
+
+def _generate_voice(scene: dict[str, Any], mp3: Path) -> tuple[bool, str | None]:
+    native_text = str(scene.get("dialogue_voice_te") or "").strip()
+    if native_text and any("\\u0c00" <= ch <= "\\u0c7f" for ch in native_text):
+        asyncio.run(_save_neural_voice(native_text, mp3, str(scene.get("type", "general")).lower()))
+        return mp3.exists() and mp3.stat().st_size > 1000, None
+    legacy_text = roman_only(scene.get("dialogue_te"))
+    if legacy_text:
+        gTTS(text=legacy_text, lang=TTS_LANG, slow=True).save(str(mp3))
+        return mp3.exists() and mp3.stat().st_size > 1000, "Old storyboard lacked native Telugu speech text; fallback TTS used, not male neural voice."
+    return False, "No narration text was supplied."
+
 def render(data, work, output):
     scenes = data.get("scenes", [])
     if not 3 <= len(scenes) <= 10:
@@ -561,14 +583,13 @@ def render(data, work, output):
         draw_scene(data, scene, i, len(scenes), png)
         voice = False
         try:
-            dialogue = roman_only(scene.get("dialogue_te"))
-            if dialogue:
-                gTTS(text=dialogue, lang=TTS_LANG, slow=True).save(str(mp3))
-                voice = mp3.exists() and mp3.stat().st_size > 1000
-                if voice:
-                    duration = min(15.0, max(duration, _probe_audio_seconds(mp3) + 0.85))
+            voice, voice_note = _generate_voice(scene, mp3)
+            if voice_note:
+                warnings.append(f"Scene {i+1}: {voice_note}")
+            if voice:
+                duration = min(15.0, max(duration, _probe_audio_seconds(mp3) + 0.85))
         except Exception as exc:
-            warnings.append(f"Scene {i+1}: voiceover unavailable ({type(exc).__name__}); silent audio used.")
+            warnings.append(f"Scene {i+1}: neural voiceover failed ({type(exc).__name__}); silent audio used.")
         frames = max(1, int(duration * FPS))
         vf = camera_filter(scene, frames)
         fade_out = max(0.0, duration - 0.18)
