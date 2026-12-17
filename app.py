@@ -375,31 +375,19 @@ def call(cmd):
 
 
 def join_with_transitions(clips, durations, output, warnings):
-    """Join scenes with short visual and audio dissolves instead of jarring hard cuts."""
-    if len(clips) == 1:
-        call(["ffmpeg","-y","-i",str(clips[0]),"-c","copy",str(output)])
-        return
-    transition = min(0.32, max(0.18, TRANSITION_SECONDS))
+    """Join already-faded scenes cleanly; per-scene fades create gentle transitions."""
     graph = []
     for i in range(len(clips)):
-        graph.append(f"[{i}:v]settb=1/30,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}]")
-        graph.append(f"[{i}:a]aresample=44100,asetpts=PTS-STARTPTS[a{i}]")
-    current_v, current_a = "v0", "a0"
-    elapsed = float(durations[0])
-    for i in range(1, len(clips)):
-        next_v, next_a = f"vx{i}", f"ax{i}"
-        offset = max(0.0, elapsed - transition)
-        graph.append(f"[{current_v}][v{i}]xfade=transition=fade:duration={transition:.3f}:offset={offset:.3f}[{next_v}]")
-        graph.append(f"[{current_a}][a{i}]acrossfade=d={transition:.3f}:c1=tri:c2=tri[{next_a}]")
-        current_v, current_a = next_v, next_a
-        elapsed += float(durations[i]) - transition
+        graph.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}]")
+        graph.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
+    inputs = "".join(f"[v{i}][a{i}]" for i in range(len(clips)))
+    graph.append(f"{inputs}concat=n={len(clips)}:v=1:a=1[outv][outa]")
     cmd = ["ffmpeg", "-y"]
     for clip in clips:
         cmd.extend(["-i", str(clip)])
-    graph.append(f"[{current_v}]format=yuv420p[outv]")
     cmd.extend([
         "-filter_complex", ";".join(graph),
-        "-map", "[outv]", "-map", f"[{current_a}]",
+        "-map", "[outv]", "-map", "[outa]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k",
         "-movflags", "+faststart", str(output)
@@ -434,12 +422,15 @@ def render(data, work, output):
             warnings.append(f"Scene {i+1}: voiceover unavailable ({type(exc).__name__}); silent audio used.")
         frames=max(1,int(duration*FPS))
         vf=camera_filter(scene,frames)
+        fade_out=max(0.0,duration-0.18)
+        visual_fade=f"fade=t=in:st=0:d=0.16,fade=t=out:st={fade_out:.3f}:d=0.18"
+        audio_fade=f"afade=t=in:st=0:d=0.10,afade=t=out:st={fade_out:.3f}:d=0.18"
         # Input 0 = background still, 1 = looping transparent animated presenter.
         if voice:
             cmd=[
                 "ffmpeg","-y","-loop","1","-i",str(png),"-ignore_loop","0","-i",str(gif),"-i",str(mp3),
-                "-filter_complex",f"[0:v]{vf}[bg];[1:v]scale=390:-1[char];[bg][char]overlay=x=45:y=650:shortest=1,format=yuv420p[v]",
-                "-map","[v]","-map","2:a","-af",f"apad,atrim=0:{duration}","-t",str(duration),
+                "-filter_complex",f"[0:v]{vf}[bg];[1:v]scale=390:-1[char];[bg][char]overlay=x=45:y=650:shortest=1,{visual_fade},format=yuv420p[v]",
+                "-map","[v]","-map","2:a","-af",f"{audio_fade},apad,atrim=0:{duration}","-t",str(duration),
                 "-r",str(FPS),"-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",
                 "-c:a","aac","-b:a","128k","-shortest",str(mp4)
             ]
@@ -447,8 +438,8 @@ def render(data, work, output):
             cmd=[
                 "ffmpeg","-y","-loop","1","-i",str(png),"-ignore_loop","0","-i",str(gif),
                 "-f","lavfi","-i","anullsrc=channel_layout=stereo:sample_rate=44100",
-                "-filter_complex",f"[0:v]{vf}[bg];[1:v]scale=390:-1[char];[bg][char]overlay=x=45:y=650:shortest=1,format=yuv420p[v]",
-                "-map","[v]","-map","2:a","-t",str(duration),"-r",str(FPS),
+                "-filter_complex",f"[0:v]{vf}[bg];[1:v]scale=390:-1[char];[bg][char]overlay=x=45:y=650:shortest=1,{visual_fade},format=yuv420p[v]",
+                "-map","[v]","-map","2:a","-af",audio_fade,"-t",str(duration),"-r",str(FPS),
                 "-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p",
                 "-c:a","aac","-shortest",str(mp4)
             ]
