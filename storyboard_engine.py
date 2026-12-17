@@ -19,7 +19,7 @@ BASE_URL = os.getenv(
 MODEL = os.getenv("LLM_MODEL", "auto")
 API_KEY = os.getenv("LLM_API_KEY", "").strip()
 
-VERSION = "3.4.0"
+VERSION = "3.5.0"
 
 TELUGU_SCRIPT = re.compile(r"[\u0C00-\u0C7F]")
 
@@ -746,7 +746,8 @@ Target reel duration: {req.reel_length_seconds} seconds
                     "You are a professional Roman Telugu advertising "
                     "scriptwriter and storyboard director. "
                     "All visible text must use Roman Telugu with English "
-                    "letters only. Never use Telugu Unicode script. "
+                    "letters only. The dialogue_voice_te field must use "
+                    "native Telugu Unicode script for speech synthesis. "
                     "Return valid JSON only."
                 ),
             },
