@@ -1,5 +1,5 @@
 import os
-import asyncio
+import sys
 import uuid
 import shutil
 import subprocess
@@ -27,7 +27,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.12.0"
+VERSION = "3.13.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -550,19 +550,33 @@ def _probe_audio_seconds(path: Path) -> float:
 
 
 
-async def _save_neural_voice(text: str, path: Path, scene_type: str):
+def _save_neural_voice(text: str, path: Path, scene_type: str):
     rates = {"hook": "+4%", "problem": "-3%", "solution": "-1%", "benefit": "+3%", "cta": "-2%"}
-    communicate = edge_tts.Communicate(text=text, voice=TTS_VOICE,
-        rate=rates.get(scene_type, "+0%"), pitch="+0Hz", volume="+0%")
-    await asyncio.wait_for(communicate.save(str(path)), timeout=25)
+    command = [
+        sys.executable, "-m", "edge_tts",
+        "--voice", TTS_VOICE,
+        "--text", text,
+        "--write-media", str(path),
+        "--rate", rates.get(scene_type, "+0%"),
+        "--pitch", "+0Hz",
+        "--volume", "+0%",
+    ]
+    print(f"NEURAL_TTS_START voice={TTS_VOICE} scene={scene_type}", flush=True)
+    result = subprocess.run(command, capture_output=True, text=True, timeout=40)
+    if result.returncode:
+        raise RuntimeError((result.stderr or result.stdout or "edge-tts returned non-zero")[-700:])
+    if not path.exists() or path.stat().st_size <= 1000:
+        raise RuntimeError("edge-tts produced no usable audio file")
+    print(f"NEURAL_TTS_OK scene={scene_type} bytes={path.stat().st_size}", flush=True)
 
 
 def _generate_voice(scene: dict[str, Any], mp3: Path) -> tuple[bool, str | None]:
     native_text = str(scene.get("dialogue_voice_te") or "").strip()
     if native_text and any(0x0C00 <= ord(ch) <= 0x0C7F for ch in native_text):
-        asyncio.run(_save_neural_voice(native_text, mp3, str(scene.get("type", "general")).lower()))
-        return mp3.exists() and mp3.stat().st_size > 1000, None
+        _save_neural_voice(native_text, mp3, str(scene.get("type", "general")).lower())
+        return True, None
     raise RuntimeError("Native Telugu narration text is missing; refusing to substitute non-neural speech.")
+
 
 def render(data, work, output):
     scenes = data.get("scenes", [])
