@@ -3,6 +3,8 @@ import uuid
 import shutil
 import subprocess
 import math
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,7 @@ VIDEOS.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.3.7"
+VERSION = "3.3.8"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
@@ -465,27 +467,77 @@ def health():
     }
 
 
-@app.post("/render")
+# In-process background queue: return the job ID immediately so the
+# Railway HTTP proxy does not have to wait for the full FFmpeg render.
+# Keep this service to one replica; job state is held in memory.
+JOB_POOL = ThreadPoolExecutor(max_workers=max(1, min(2, int(os.getenv("JOB_WORKERS", "1")))))
+JOBS: dict[str, dict[str, Any]] = {}
+JOBS_LOCK = Lock()
+
+
+def run_render_job(job: str, data: dict[str, Any], work: Path, output: Path):
+    with JOBS_LOCK:
+        JOBS[job]["status"] = "processing"
+    try:
+        warnings = render(data, work, output)
+        with JOBS_LOCK:
+            JOBS[job].update({
+                "status": "completed",
+                "video_url": f"/videos/{job}.mp4",
+                "warnings": warnings,
+                "message": "Render complete. Review before publishing."
+            })
+    except Exception as exc:
+        with JOBS_LOCK:
+            JOBS[job].update({
+                "status": "failed",
+                "error": f"{type(exc).__name__}: {str(exc)[-1200:]}"
+            })
+
+
+@app.post("/render", status_code=202)
 def create(body:Body,x_renderer_key:str|None=Header(default=None)):
     if KEY and x_renderer_key!=KEY:
         raise HTTPException(401,"Invalid renderer key")
     data=body.storyboard
     if not data.get("project",{}).get("business_name"):
         raise HTTPException(422,"project.business_name is required")
+    scenes=data.get("scenes",[])
+    if not isinstance(scenes,list) or not 3<=len(scenes)<=10:
+        raise HTTPException(422,"Provide 3 to 10 storyboard scenes.")
     job=uuid.uuid4().hex
     work=Path("/tmp")/job
     work.mkdir(parents=True,exist_ok=True)
     output=VIDEOS/f"{job}.mp4"
-    try:
-        warnings=render(data,work,output)
-        return {
-            "ok":True,
-            "job_id":job,
-            "video_url":f"/videos/{job}.mp4",
-            "warnings":warnings,
-            "message":"Render complete. Review before publishing."
+    with JOBS_LOCK:
+        JOBS[job] = {
+            "job_id": job,
+            "status": "queued",
+            "video_url": None,
+            "warnings": []
         }
-    except ValueError as exc:
-        raise HTTPException(422,str(exc))
+    try:
+        JOB_POOL.submit(run_render_job,job,data,work,output)
     except Exception as exc:
-        raise HTTPException(500,f"{type(exc).__name__}: {str(exc)[-1200:]}")
+        with JOBS_LOCK:
+            JOBS[job].update({
+                "status": "failed",
+                "error": f"Could not queue render: {type(exc).__name__}: {str(exc)}"
+            })
+        raise HTTPException(503,"Render queue is unavailable.")
+    return {
+        "ok":True,
+        "job_id":job,
+        "status":"queued",
+        "status_url":f"/status/{job}",
+        "message":"Render queued. Check the status endpoint for completion."
+    }
+
+
+@app.get("/status/{job_id}")
+def render_status(job_id: str):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if job is None:
+            raise HTTPException(404,"Render job not found. The service may have restarted.")
+        return dict(job)
