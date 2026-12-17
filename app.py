@@ -549,7 +549,7 @@ def _save_neural_voice(text: str, path: Path, scene_type: str):
         "--voice", TTS_VOICE,
         "--text", text,
         "--write-media", str(path),
-        "--rate", rates.get(scene_type, "+0%"),
+        f"--rate={rates.get(scene_type, '+0%')}",
         "--pitch", "+0Hz",
         "--volume", "+0%",
     ]
