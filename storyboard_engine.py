@@ -19,7 +19,7 @@ BASE_URL = os.getenv(
 MODEL = os.getenv("LLM_MODEL", "auto")
 API_KEY = os.getenv("LLM_API_KEY", "").strip()
 
-VERSION = "3.3.4"
+VERSION = "3.4.0"
 
 TELUGU_SCRIPT = re.compile(r"[\u0C00-\u0C7F]")
 
@@ -82,6 +82,7 @@ class StoryboardRequest(BaseModel):
 
     brand_color: str = Field(default="#2878A8", max_length=7)
     language: str = Field(default="te", max_length=8)
+    reel_length_seconds: int = Field(default=55, ge=35, le=75)
 
 
 # --------------------------------------------------
@@ -153,7 +154,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         {
             "id": "scene_01",
             "type": "hook",
-            "duration_seconds": 4,
+            "duration_seconds": 9,
             "purpose": "Grab attention with a relatable customer moment",
             "visual_prompt": (
                 f"Create a detailed illustrated scene showing a customer "
@@ -181,7 +182,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         {
             "id": "scene_02",
             "type": "problem",
-            "duration_seconds": 5,
+            "duration_seconds": 11,
             "purpose": "Show the customer's problem clearly",
             "visual_prompt": (
                 f"Show a customer experiencing this problem: {problem}. "
@@ -207,7 +208,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         {
             "id": "scene_03",
             "type": "solution",
-            "duration_seconds": 5,
+            "duration_seconds": 12,
             "purpose": "Introduce the business as the solution",
             "visual_prompt": (
                 f"Create a visually rich illustrated reveal of {name}. "
@@ -235,7 +236,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         {
             "id": "scene_04",
             "type": "benefit",
-            "duration_seconds": 5,
+            "duration_seconds": 12,
             "purpose": "Show a concrete customer benefit or offer",
             "visual_prompt": (
                 f"Show a happy customer receiving {product}. "
@@ -263,7 +264,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         {
             "id": "scene_05",
             "type": "cta",
-            "duration_seconds": 4,
+            "duration_seconds": 9,
             "purpose": "Finish with a clear next step",
             "visual_prompt": (
                 f"Create a bright, polished illustrated closing scene "
@@ -473,7 +474,7 @@ def _normalise(
         except (ValueError, TypeError):
             duration = 5
 
-        duration = max(3, min(8, duration))
+        duration = max(7, min(15, duration))
 
         clean_elements = []
 
@@ -530,10 +531,18 @@ def _normalise(
             },
         })
 
+    target_total = int(req.reel_length_seconds)
+    raw_total = sum(item["duration_seconds"] for item in clean_scenes) or 1
+    for item in clean_scenes:
+        item["duration_seconds"] = max(
+            7, min(15, round(item["duration_seconds"] * target_total / raw_total))
+        )
+
     info = _business_info(req)
 
     return {
         "version": VERSION,
+        "target_duration_seconds": target_total,
         "style": "illustrated_storytelling",
         "format": "1080x1920",
         "fps": 30,
@@ -588,7 +597,9 @@ LANGUAGE REQUIREMENTS - VERY IMPORTANT:
 - Keep visual_prompt in English.
 - Keep purpose and presenter_action in English.
 - Use conversational Telugu written using English letters.
-- Keep sentences short, clear, and easy to pronounce.
+- Keep sentences conversational, natural, and easy to pronounce.
+- Write a complete 50-60 second promotional narration, not a 15-second teaser.
+- Use natural pauses between ideas and do not rush the spoken lines.
 
 Roman Telugu examples:
 
@@ -668,7 +679,9 @@ OUTPUT REQUIREMENTS:
 - Do not write explanations before or after JSON.
 - Include exactly five scenes.
 - Every scene must include all required fields.
-- Each duration must be between 3 and 8 seconds.
+- Aim for a total reel length of {req.reel_length_seconds} seconds.
+- Give each scene enough time for complete spoken narration, normally 8-14 seconds.
+- Each duration must be between 7 and 15 seconds.
 - Board elements must be short.
 - Keep all visible text in Roman Telugu.
 - Do not put Telugu-script text anywhere in the JSON.
@@ -715,6 +728,7 @@ Language: Roman Telugu
 Visible text alphabet: English letters only
 Visual style: Illustrated storytelling
 Video format: 1080x1920 vertical advertisement
+Target reel duration: {req.reel_length_seconds} seconds
 """
 
     payload = {
