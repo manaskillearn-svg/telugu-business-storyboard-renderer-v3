@@ -25,7 +25,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.4.0"
+VERSION = "3.5.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TRANSITION_SECONDS = max(0.15, min(0.8, float(os.getenv("TRANSITION_SECONDS", "0.45"))))
@@ -289,7 +289,9 @@ def draw_scene(data, scene, index, total, path):
         x=50+(i*173+(index+1)*97)%970
         y=180+(i*251+(index+1)*131)%1250
         d.ellipse((x-6,y-6,x+6,y+6),fill=(*tuple(min(255,c+65) for c in brand),130))
-    scene_art(canvas,scene,index,brand)
+    # v3.5: Keep the illustration layer out of the text-safe composition.
+    # Previous full-canvas scene artwork collided with the headline and floating cards.
+    # The animated presenter is rendered separately in the left safe column below.
     d=ImageDraw.Draw(canvas,"RGBA")
     rounded(d,(42,42,1038,145),28,(10,20,34,205))
     business=roman_only(data.get("project",{}).get("business_name","Mana Skill"))[:36]
