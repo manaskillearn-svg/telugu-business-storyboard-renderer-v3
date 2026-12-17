@@ -479,40 +479,30 @@ def draw_scene(data, scene, index, total, path):
 
 
 def camera_filter(scene, frames):
-    direction=str(scene.get("camera","slow_push_in")).lower()
-    denominator=max(frames-1,1)
-    if direction in ("slow_pan_right","pan_right"):
-        z="min(zoom+0.00035,1.035)"
-        x=f"'(iw-iw/zoom)*on/{denominator}'"
-    elif direction in ("slow_pan_left","pan_left"):
-        z="min(zoom+0.00035,1.035)"
-        x=f"'(iw-iw/zoom)*(1-on/{denominator})'"
-    elif direction in ("wide_shot","static_center"):
-        z="1.0"
-        x="'(iw-iw/zoom)/2'"
-    elif direction in ("medium_close_up","slow_pull_out"):
-        z="if(eq(on,0),1.045,max(zoom-0.00035,1.0))"
-        x="'(iw-iw/zoom)/2'"
-    else:
-        z="min(zoom+0.00055,1.05)"
-        x="'(iw-iw/zoom)/2'"
-    y="'(ih-ih/zoom)/2'"
-    accents=(
+    """Bounded low-cost scene filter. Avoid zoompan: it multiplies frames per input frame
+    and was the source of runaway/stalled encodes on the small Railway instance."""
+    accents = (
         "drawbox=x='mod(t*145+90,1080)':y='520+28*sin(t*2.1)':w=14:h=14:color=0x70D5F5@0.52:t=fill,"
         "drawbox=x='mod(t*105+610,1080)':y='900+34*sin(t*1.6)':w=10:h=10:color=0xA8C8FF@0.42:t=fill,"
     )
-    if str(scene.get("type","")).lower()=="cta":
+    if str(scene.get("type", "")).lower() == "cta":
         accents += "drawbox=x='470+18*sin(t*4)':y='450+18*cos(t*4)':w=140:h=12:color=0xFFD66E@0.8:t=fill,"
-    return f"scale=1200:2134,zoompan=z='{z}':x={x}:y={y}:d={frames}:s=1080x1920:fps={FPS},{accents}format=yuv420p"
+    return f"scale={W}:{H}:flags=fast_bilinear,fps={FPS},{accents}format=yuv420p"
 
 
 def call(cmd):
     print("FFMPEG_START " + " ".join(str(x) for x in cmd[-8:]), flush=True)
-    p=subprocess.run(cmd,capture_output=True,text=True,timeout=120)
+    try:
+        p = subprocess.run(
+            cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, timeout=60, check=False
+        )
+    except subprocess.TimeoutExpired as exc:
+        print("FFMPEG_TIMEOUT after=60s", flush=True)
+        raise RuntimeError("FFmpeg scene encode exceeded 60 seconds and was stopped.") from exc
     if p.returncode:
-        raise RuntimeError((p.stderr or p.stdout)[-2500:])
+        raise RuntimeError((p.stderr or p.stdout or "FFmpeg failed")[-2500:])
     print("FFMPEG_DONE " + str(cmd[-1]), flush=True)
-
 
 def join_with_transitions(clips, durations, output, warnings):
     """Join already-faded scenes cleanly; per-scene fades create gentle transitions."""
@@ -613,20 +603,20 @@ def render(data, work, output):
         )
         if voice:
             cmd = [
-                "ffmpeg", "-y", "-loop", "1", "-i", str(png), "-i", str(mp3),
+                "ffmpeg", "-y", "-threads", "2", "-framerate", str(FPS), "-loop", "1", "-i", str(png), "-i", str(mp3),
                 "-vf", f"{vf},{visual_fade}", "-map", "0:v", "-map", "1:a",
                 "-af", f"{audio_fade},apad,atrim=0:{duration}", "-t", str(duration),
-                "-r", str(FPS), "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast",
+                "-r", str(FPS), "-frames:v", str(frames), "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2",
                 "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
                 "-shortest", str(mp4)
             ]
         else:
             cmd = [
-                "ffmpeg", "-y", "-loop", "1", "-i", str(png),
+                "ffmpeg", "-y", "-threads", "2", "-framerate", str(FPS), "-loop", "1", "-i", str(png),
                 "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
                 "-vf", f"{vf},{visual_fade}", "-map", "0:v", "-map", "1:a",
                 "-af", audio_fade, "-t", str(duration), "-r", str(FPS),
-                "-frames:v", str(frames), "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-frames:v", str(frames), "-c:v", "libx264", "-preset", "ultrafast", "-threads", "2", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-shortest", str(mp4)
             ]
         call(cmd)
