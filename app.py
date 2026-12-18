@@ -607,12 +607,14 @@ def join_with_transitions(clips, durations, output, warnings, scenes=None):
 
     audio_inputs = "".join(f"[a{i}]" for i in range(len(clips)))
     graph.append(f"{audio_inputs}concat=n={len(clips)}:v=0:a=1[aout]")
+    hold = transition_seconds * (len(clips) - 1)
+    graph.append(f"[{current}]tpad=stop_mode=clone:stop_duration={hold:.3f}[vfinal]")
     cmd = ["ffmpeg", "-y", "-threads", "2"]
     for clip in clips:
         cmd.extend(["-i", str(clip)])
     cmd.extend([
         "-filter_complex", ";".join(graph),
-        "-map", f"[{current}]", "-map", "[aout]",
+        "-map", "[vfinal]", "-map", "[aout]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
         "-threads", "2", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "160k",
@@ -766,6 +768,9 @@ def health():
         "presenter_asset":PRESENTER_PATH.exists(),
         "procedural_presenter":False,
         "mascot_free_visuals":True,
+        "cinematic_transitions":True,
+        "voice_processing":True,
+        "camera_motion":True,
         "storyboard_endpoint":True
     }
 
