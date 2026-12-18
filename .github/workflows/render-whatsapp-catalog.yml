@@ -21,6 +21,10 @@ jobs:
           for i in $(seq 1 72); do
             if curl -fsS "https://telugu-business-storyboard-renderer-v3-production.up.railway.app/health" >/tmp/health.json; then
               cat /tmp/health.json
+              # Railway can still be switching replicas after the first healthy response.
+              sleep 45
+              curl -fsS --retry 5 --retry-delay 5 --retry-max-time 45 --max-time 20 "https://telugu-business-storyboard-renderer-v3-production.up.railway.app/health" >/tmp/health-stable.json
+              cat /tmp/health-stable.json
               exit 0
             fi
             sleep 5
@@ -145,7 +149,7 @@ jobs:
           }
           JSON
 
-          response=$(curl -fsS --max-time 45 \
+          response=$(curl --fail --silent --show-error --retry 5 --retry-delay 10 --retry-max-time 90 --max-time 45 \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/storyboard.json \
             "https://telugu-business-storyboard-renderer-v3-production.up.railway.app/render")
