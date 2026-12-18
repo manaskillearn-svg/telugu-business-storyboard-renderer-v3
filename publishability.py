@@ -19,7 +19,7 @@ def _run(args, timeout=45):
 
 
 def has_telugu_script(value: str) -> bool:
-    return any("\\u0c00" <= ch <= "\\u0c7f" for ch in str(value or ""))
+    return any(0x0C00 <= ord(ch) <= 0x0C7F for ch in str(value or ""))
 
 
 def audit_publishability(path: Path, storyboard: dict) -> dict:
@@ -46,7 +46,7 @@ def audit_publishability(path: Path, storyboard: dict) -> dict:
         "audio_track_present": bool(audio and audio.get("codec_name") == "aac"),
         "duration_15_to_60_seconds": 15 <= duration <= 60,
         "all_scenes_have_telugu_narration": bool(storyboard.get("scenes")) and all(
-            any("\u0c00" <= ch <= "\u0c7f" for ch in str(scene.get("dialogue_voice_te") or ""))
+            has_telugu_script(scene.get("dialogue_voice_te") or "")
             for scene in storyboard.get("scenes", [])
         ),
         "business_name_present": bool(str((storyboard.get("project") or {}).get("business_name") or "").strip()),
