@@ -1,4 +1,4 @@
-from publishability import audit_publishability
+from publishability import has_telugu_script
 
 
 def test_telugu_script_gate():
