@@ -71,6 +71,51 @@ def font(size: int):
                 pass
     return ImageFont.load_default()
 
+def subtitle_font(size: int):
+    """Load a Telugu-capable font for native-script captions."""
+    path = TELUGU_FONT_PATH or FONT_PATH
+    if path:
+        try:
+            return ImageFont.truetype(path, size, layout_engine=ImageFont.Layout.RAQM)
+        except Exception:
+            try:
+                return ImageFont.truetype(path, size)
+            except Exception:
+                pass
+    return ImageFont.load_default()
+
+
+def wrap_preserve_script(d, text, f, width, limit=3):
+    """Wrap subtitle text without stripping Telugu Unicode characters."""
+    words = str(text or "").split()
+    lines, line = [], ""
+    for word in words:
+        candidate = (line + " " + word).strip()
+        if d.textbbox((0, 0), candidate, font=f)[2] <= width:
+            line = candidate
+        else:
+            if line:
+                lines.append(line)
+            line = word
+    if line:
+        lines.append(line)
+    return lines[:limit]
+
+
+def centered_preserve_script(d, text, y, f, fill, width=850, limit=3):
+    lines = wrap_preserve_script(d, text, f, width, limit)
+    line_heights = []
+    for line in lines:
+        box = d.textbbox((0, 0), line, font=f)
+        line_heights.append(max(1, box[3] - box[1]))
+    total_height = sum(line_heights) + max(0, len(lines) - 1) * 10
+    current_y = y - total_height // 2
+    for line, height in zip(lines, line_heights):
+        box = d.textbbox((0, 0), line, font=f)
+        x = (W - (box[2] - box[0])) // 2
+        d.text((x, current_y), line, font=f, fill=fill)
+        current_y += height + 10
+
 
 def rgb(value, default=(35, 110, 155)):
     try:
@@ -482,9 +527,18 @@ def draw_scene(data, scene, index, total, path):
                 ty += 34
 
     # Subtitle band appears once, with generous safe margins.
-    subtitle = roman_only(scene.get("subtitle_te") or scene.get("dialogue_te") or "")
+    # Prefer native Telugu captions when supplied; keep Roman Telugu as a safe fallback.
+    subtitle_native = str(scene.get("subtitle_native_te") or "").strip()
+    if any(0x0C00 <= ord(ch) <= 0x0C7F for ch in subtitle_native):
+        subtitle = subtitle_native
+        caption_font = subtitle_font(43)
+        caption_draw = centered_preserve_script
+    else:
+        subtitle = roman_only(scene.get("subtitle_te") or scene.get("dialogue_te") or "")
+        caption_font = font(40)
+        caption_draw = centered
     rounded(d, (64, 1460, 1016, 1665), 30, (4, 14, 26, 232))
-    centered(d, subtitle, 1510, font(40), "white", 850)
+    caption_draw(d, subtitle, 1560, caption_font, "white", 850)
 
     # Exactly one CTA, only on the final scene.
     if typ == "cta":
@@ -712,7 +766,16 @@ def render(data, work, output):
             if voice_note:
                 warnings.append(f"Scene {i+1}: {voice_note}")
             if voice:
-                duration = min(15.0, max(duration, _probe_audio_seconds(mp3) + 0.85))
+                speech_seconds = _probe_audio_seconds(mp3)
+                required_seconds = speech_seconds + 0.85
+                # Never silently trim a long Telugu sentence to fit a scene.
+                if required_seconds > 15.0:
+                    raise RuntimeError(
+                        f"Telugu narration is too long for the 15-second scene limit "
+                        f"({speech_seconds:.2f}s speech). Shorten the spoken line or "
+                        f"split it across scenes; audio will not be cut."
+                    )
+                duration = max(duration, required_seconds)
         except Exception as exc:
             raise RuntimeError(f"Scene {i+1}: required male Telugu neural voice failed ({type(exc).__name__}): {str(exc)[:300]}") from exc
         frames = max(1, int(duration * FPS))
