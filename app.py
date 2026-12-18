@@ -27,7 +27,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.17.0"
+VERSION = "3.18.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -505,13 +505,13 @@ def camera_filter(scene, frames):
     camera = str(scene.get("camera", "slow_push_in")).lower()
     scene_type = str(scene.get("type", "general")).lower()
     if camera in ("pull_back", "slow_pull_out", "dolly_out"):
-        zoom = "1.105-0.035*n/(30*%.3f)" % duration
+        zoom = "1.125-0.045*n/(30*%.3f)" % duration
     elif camera in ("drift_left", "pan_left"):
-        zoom = "1.085+0.012*n/(30*%.3f)" % duration
+        zoom = "1.095+0.018*n/(30*%.3f)" % duration
     elif camera in ("drift_right", "pan_right"):
         zoom = "1.085+0.012*n/(30*%.3f)" % duration
     else:
-        zoom = "1.075+0.035*n/(30*%.3f)" % duration
+        zoom = "1.085+0.045*n/(30*%.3f)" % duration
 
     scale = (
         "scale=w='trunc(iw*(%s)/2)*2':h='trunc(ih*(%s)/2)*2':eval=frame:flags=bilinear"
@@ -540,7 +540,7 @@ def camera_filter(scene, frames):
 
     return (
         f"{scale},crop={W}:{H}:x='{x_expr}':y='{y_expr}',"
-        f"fps={FPS},eq=contrast=1.055:saturation=1.12:brightness=0.008,"
+        f"fps={FPS},eq=contrast=1.07:saturation=1.16:brightness=0.006,vignette=PI/5,"
         "unsharp=5:5:0.35:5:5:0.0,"
         f"{overlays}format=yuv420p"
     )
@@ -559,30 +559,66 @@ def call(cmd):
         raise RuntimeError((p.stderr or p.stdout or "FFmpeg failed")[-2500:])
     print("FFMPEG_DONE " + str(cmd[-1]), flush=True)
 
-def join_with_transitions(clips, durations, output, warnings):
-    """Join scene MP4s without a second full-resolution encode.
+def join_with_transitions(clips, durations, output, warnings, scenes=None):
+    """Render real FFmpeg video transitions while keeping narration gap-free.
 
-    Every scene is already encoded with the same H.264/AAC settings. The concat
-    demuxer can therefore stream-copy the compatible streams, avoiding the
-    expensive second 1080x1920 encode that exceeded Railway's render budget.
+    Scene clips share dimensions and frame rate. The final xfade pass creates
+    visible transitions; audio is concatenated in sequence so Telugu words
+    from adjacent scenes never overlap.
     """
     if not clips:
         raise ValueError("No scene clips were provided for concatenation.")
-    list_path = Path(output).with_suffix(".concat.txt")
-    lines = []
+    if len(clips) == 1:
+        call(["ffmpeg", "-y", "-i", str(clips[0]), "-c", "copy",
+              "-movflags", "+faststart", str(output)])
+        return
+
+    transition_names = {
+        "quick_illustrated_reveal": "wipeleft",
+        "soft_wipe": "smoothleft",
+        "illustrated_pop": "circleopen",
+        "match_cut": "dissolve",
+        "clean_end_card": "fade",
+        "fade": "fade",
+        "wipeleft": "wipeleft",
+        "smoothleft": "smoothleft",
+        "dissolve": "dissolve",
+    }
+    transition_seconds = max(0.25, min(0.55, float(os.getenv("TRANSITION_SECONDS", "0.42"))))
+    graph = []
+    for i in range(len(clips)):
+        graph.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}]")
+        graph.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
+
+    current = "v0"
+    elapsed = float(durations[0])
+    for i in range(1, len(clips)):
+        scene = (scenes or [])[i - 1] if scenes and i - 1 < len(scenes) else {}
+        requested = str(scene.get("transition", "fade")).lower()
+        transition = transition_names.get(requested, "fade")
+        offset = max(0.05, elapsed - transition_seconds)
+        out_label = f"vx{i}"
+        graph.append(
+            f"[{current}][v{i}]xfade=transition={transition}:"
+            f"duration={transition_seconds:.3f}:offset={offset:.3f}[{out_label}]"
+        )
+        current = out_label
+        elapsed += float(durations[i]) - transition_seconds
+
+    audio_inputs = "".join(f"[a{i}]" for i in range(len(clips)))
+    graph.append(f"{audio_inputs}concat=n={len(clips)}:v=0:a=1[aout]")
+    cmd = ["ffmpeg", "-y", "-threads", "2"]
     for clip in clips:
-        # ffconcat single-quoted paths escape embedded apostrophes safely.
-        value = str(Path(clip).resolve()).replace("'", "'\\''")
-        lines.append("file '" + value + "'")
-    list_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    cmd = [
-        "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_path),
-        "-c", "copy", "-movflags", "+faststart", str(output)
-    ]
-    try:
-        call(cmd)
-    finally:
-        list_path.unlink(missing_ok=True)
+        cmd.extend(["-i", str(clip)])
+    cmd.extend([
+        "-filter_complex", ";".join(graph),
+        "-map", f"[{current}]", "-map", "[aout]",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+        "-threads", "2", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "160k",
+        "-movflags", "+faststart", str(output)
+    ])
+    call(cmd)
 
 
 def _probe_audio_seconds(path: Path) -> float:
@@ -604,7 +640,7 @@ def _probe_audio_seconds(path: Path) -> float:
 
 def _save_neural_voice(text: str, path: Path, scene_type: str):
     """Generate the required Telugu neural voice, retrying transient WebSocket failures."""
-    rates = {"hook": "+4%", "problem": "-3%", "solution": "-1%", "benefit": "+3%", "cta": "-2%"}
+    rates = {"hook": "+0%", "problem": "-5%", "solution": "-3%", "benefit": "-2%", "cta": "-3%"}
     command = [
         sys.executable, "-m", "edge_tts",
         "--voice", TTS_VOICE,
@@ -679,9 +715,12 @@ def render(data, work, output):
         frames = max(1, int(duration * FPS))
         vf = camera_filter(scene, frames)
         fade_out = max(0.0, duration - 0.18)
-        visual_fade = f"fade=t=in:st=0:d=0.16,fade=t=out:st={fade_out:.3f}:d=0.18,format=yuv420p"
+        visual_fade = "format=yuv420p"
         audio_fade = (
-            "highpass=f=85,lowpass=f=12000,"
+            "highpass=f=85,lowpass=f=11500,"
+            "equalizer=f=220:t=q:w=1.0:g=-1.5,"
+            "equalizer=f=3200:t=q:w=1.0:g=1.2,"
+            "acompressor=threshold=-18dB:ratio=2.0:attack=18:release=140:makeup=1.4,"
             "loudnorm=I=-16:TP=-1.5:LRA=11,"
             f"afade=t=in:st=0:d=0.12,afade=t=out:st={fade_out:.3f}:d=0.22"
         )
@@ -706,7 +745,7 @@ def render(data, work, output):
         call(cmd)
         clips.append(mp4)
         durations.append(duration)
-    join_with_transitions(clips, durations, output, warnings)
+    join_with_transitions(clips, durations, output, warnings, scenes)
     return warnings
 
 
