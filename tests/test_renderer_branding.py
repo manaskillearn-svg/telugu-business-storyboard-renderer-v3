@@ -9,7 +9,7 @@ import app
 
 class BusinessBrandingTests(unittest.TestCase):
     def test_version_and_business_monograms(self):
-        self.assertEqual(app.VERSION, "3.21.0")
+        self.assertEqual(app.VERSION, "3.21.1")
         self.assertEqual(app._business_monogram("Siri Fashion Studio"), "SF")
         self.assertEqual(app._business_monogram("Mana Cafe"), "MC")
         self.assertEqual(app._business_monogram("Solo"), "SO")
