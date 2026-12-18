@@ -31,7 +31,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.21.1"
+VERSION = "3.21.2"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -514,12 +514,23 @@ def scene_art(canvas, scene, index, brand, data):
             centered(d,product,1025,font(27),(75,88,98,255),540)
 
 def _photo_query(data, scene):
-    project = data.get('project', {}) or {}
-    business = str(project.get('business_type') or project.get('product_or_service') or 'small business')
-    product = str(project.get('product_or_service') or business)
-    typ = str(scene.get('type', 'business')).lower()
-    subjects = {'hook': f'real customer shopping {business}', 'problem': f'small business customer challenge {business}', 'solution': f'professional {product} service', 'benefit': f'happy customer using {product}', 'cta': f'modern {business} storefront'}
-    return subjects.get(typ, f'professional {business}') + ' photography'
+    project = data.get("project", {}) or {}
+    industry = str(project.get("business_type") or project.get("product_or_service") or "small business").lower()
+    typ = str(scene.get("type", "business")).lower()
+    if any(k in industry for k in ("cafe", "coffee", "restaurant", "food", "bakery")):
+        terms = {"hook":"cafe", "problem":"coffee shop customer", "solution":"coffee", "benefit":"coffee cup", "cta":"cafe interior"}
+    elif any(k in industry for k in ("fashion", "clothing", "retail", "shop", "store")):
+        terms = {"hook":"clothing store", "problem":"shopping customer", "solution":"clothing shop", "benefit":"fashion retail", "cta":"boutique storefront"}
+    elif any(k in industry for k in ("salon", "beauty", "hair")):
+        terms = {"hook":"hair salon", "problem":"hairdresser customer", "solution":"beauty salon", "benefit":"hair styling", "cta":"salon interior"}
+    elif any(k in industry for k in ("school", "education", "training", "course")):
+        terms = {"hook":"classroom students", "problem":"student studying", "solution":"teacher classroom", "benefit":"students learning", "cta":"modern classroom"}
+    elif any(k in industry for k in ("farm", "agri", "crop", "dairy")):
+        terms = {"hook":"farmer field", "problem":"agriculture farming", "solution":"crop farming", "benefit":"harvest agriculture", "cta":"green farm"}
+    else:
+        terms = {"hook":"small business owner", "problem":"customer service", "solution":"professional service", "benefit":"happy customer", "cta":"business storefront"}
+    return terms.get(typ, "small business")
+
 
 def _download_commons_photo(query, cache_dir, scene_type):
     cache_dir.mkdir(parents=True, exist_ok=True)
