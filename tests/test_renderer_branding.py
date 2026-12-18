@@ -9,7 +9,7 @@ import app
 
 class BusinessBrandingTests(unittest.TestCase):
     def test_version_and_business_monograms(self):
-        self.assertEqual(app.VERSION, "3.20.0")
+        self.assertEqual(app.VERSION, "3.21.0")
         self.assertEqual(app._business_monogram("Siri Fashion Studio"), "SF")
         self.assertEqual(app._business_monogram("Mana Cafe"), "MC")
         self.assertEqual(app._business_monogram("Solo"), "SO")
@@ -52,7 +52,9 @@ class BusinessBrandingTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "scene.png"
-            app.draw_scene(data, scene, 4, 5, output)
+            from unittest.mock import patch
+            with patch.object(app, "_download_commons_photo", return_value=None):
+                app.draw_scene(data, scene, 4, 5, output)
             self.assertTrue(output.exists())
             with Image.open(output) as image:
                 self.assertEqual(image.size, (1080, 1920))

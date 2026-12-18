@@ -5,6 +5,9 @@ import shutil
 import subprocess
 import math
 import json
+import urllib.parse
+import urllib.request
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from pathlib import Path
@@ -28,7 +31,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.20.0"
+VERSION = "3.21.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -510,6 +513,60 @@ def scene_art(canvas, scene, index, brand, data):
         if product:
             centered(d,product,1025,font(27),(75,88,98,255),540)
 
+def _photo_query(data, scene):
+    project = data.get('project', {}) or {}
+    business = str(project.get('business_type') or project.get('product_or_service') or 'small business')
+    product = str(project.get('product_or_service') or business)
+    typ = str(scene.get('type', 'business')).lower()
+    subjects = {'hook': f'real customer shopping {business}', 'problem': f'small business customer challenge {business}', 'solution': f'professional {product} service', 'benefit': f'happy customer using {product}', 'cta': f'modern {business} storefront'}
+    return subjects.get(typ, f'professional {business}') + ' photography'
+
+def _download_commons_photo(query, cache_dir, scene_type):
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = cache_dir / (hashlib.sha256((query + scene_type).encode()).hexdigest()[:18] + '.jpg')
+    if target.exists() and target.stat().st_size > 12000: return target
+    params = {'action':'query','format':'json','generator':'search','gsrsearch':'filetype:bitmap ' + query,'gsrnamespace':'6','gsrlimit':'8','prop':'imageinfo','iiprop':'url|size|mime','iiurlwidth':'1400'}
+    url = 'https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode(params)
+    try:
+        req = urllib.request.Request(url, headers={'User-Agent':'ManaSkillTeluguReelRenderer/3.21'})
+        with urllib.request.urlopen(req, timeout=7) as response: payload = json.loads(response.read(1500000).decode('utf-8'))
+        pages = list((payload.get('query', {}).get('pages') or {}).values())
+        pages.sort(key=lambda p: (p.get('imageinfo',[{}])[0].get('width',0) < 900, -p.get('imageinfo',[{}])[0].get('width',0)))
+        for page in pages:
+            info = (page.get('imageinfo') or [{}])[0]
+            image_url = info.get('thumburl') or info.get('url')
+            if not image_url or not info.get('mime','').startswith('image/'): continue
+            req = urllib.request.Request(image_url, headers={'User-Agent':'ManaSkillTeluguReelRenderer/3.21'})
+            with urllib.request.urlopen(req, timeout=10) as response: raw = response.read(8000001)
+            if len(raw) > 8000000: continue
+            temp = target.with_suffix('.download'); temp.write_bytes(raw)
+            try:
+                with Image.open(temp) as im: im.convert('RGB').save(target, 'JPEG', quality=91, optimize=True)
+                temp.unlink(missing_ok=True)
+                if target.stat().st_size > 12000:
+                    print('PHOTO_ASSET_OK scene=' + scene_type + ' file=' + page.get('title',''), flush=True); return target
+            except Exception: temp.unlink(missing_ok=True)
+    except Exception as exc: print('PHOTO_ASSET_FALLBACK scene=' + scene_type + ' reason=' + str(exc)[:180], flush=True)
+    return None
+
+def _photo_canvas(data, scene, path, fallback):
+    photo = _download_commons_photo(_photo_query(data, scene), path.parent / 'photo_assets', str(scene.get('type','scene')))
+    if not photo: return fallback
+    try:
+        with Image.open(photo) as source:
+            source = source.convert('RGB'); sw, sh = source.size
+            scale = max(1120 / sw, 1980 / sh)
+            source = source.resize((int(sw*scale), int(sh*scale)), Image.Resampling.LANCZOS)
+            left=max(0,(source.width-1120)//2); top=max(0,(source.height-1980)//2)
+            source=source.crop((left,top,left+1120,top+1980)).convert('RGBA')
+        source=Image.alpha_composite(source, Image.new('RGBA',source.size,(5,13,25,48)))
+        overlay=Image.new('RGBA',source.size,(0,0,0,0)); od=ImageDraw.Draw(overlay)
+        for y in range(1980):
+            alpha=int(18+165*max(0,(y-850)/1130)**1.25)
+            od.line((0,y,1120,y),fill=(3,10,20,alpha))
+        return Image.alpha_composite(source,overlay).resize((W,H),Image.Resampling.LANCZOS)
+    except Exception as exc: print('PHOTO_COMPOSE_FALLBACK ' + str(exc)[:160],flush=True); return fallback
+
 def draw_scene(data, scene, index, total, path):
     """Premium, mascot-free scene layout with one clear message hierarchy."""
     brand = rgb(data.get("branding", {}).get("brand_color", "#2878A8"))
@@ -521,19 +578,10 @@ def draw_scene(data, scene, index, total, path):
         "benefit": ((22, 65, 53), (84, 139, 94)),
         "cta": ((12, 39, 72), (42, 105, 148)),
     }
-    canvas = gradient(*palettes.get(typ, ((22, 39, 59), (65, 101, 125))))
+    fallback = gradient(*palettes.get(typ, ((22, 39, 59), (65, 101, 125))))
+    canvas = _photo_canvas(data, scene, path, fallback)
     d = ImageDraw.Draw(canvas, "RGBA")
-
-    # Restrained ambient detail; no random glyphs or pseudo-copy.
-    for i in range(12):
-        x = (i * 197 + 83) % W
-        y = 230 + (i * 263) % 1260
-        r = 5 + (i % 3) * 3
-        d.ellipse((x-r, y-r, x+r, y+r), fill=(*brand, 75))
-
-    # Scene-specific artwork is the hero, not a background behind a mascot.
-    scene_art(canvas, scene, index, brand, data)
-    d = ImageDraw.Draw(canvas, "RGBA")
+    d.rectangle((0, 0, W, 16), fill=(*brand, 255))
 
     # Header and progress marker.
     rounded(d, (48, 42, 1032, 132), 26, (5, 15, 29, 205))
