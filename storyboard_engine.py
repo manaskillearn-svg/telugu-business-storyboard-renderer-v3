@@ -19,7 +19,7 @@ BASE_URL = os.getenv(
 MODEL = os.getenv("LLM_MODEL", "auto")
 API_KEY = os.getenv("LLM_API_KEY", "").strip()
 
-VERSION = "3.6.0"
+VERSION = "3.7.0"
 
 TELUGU_SCRIPT = re.compile(r"[\u0C00-\u0C7F]")
 
@@ -157,7 +157,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 9,
             "purpose": "Grab attention with a relatable customer moment",
             "visual_prompt": (
-                f"Create a detailed illustrated scene showing a customer "
+                f"Create a detailed photorealistic editorial photograph showing a customer "
                 f"discovering a need related to {product}. "
                 f"Show an expressive face, natural body language, "
                 f"a detailed environment{location_text}. "
@@ -165,7 +165,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             ),
             "presenter_action": "presenter_turns_toward_customer_and_points",
             "camera": "slow_push_in",
-            "transition": "quick_illustrated_reveal",
+            "transition": "whip_pan",
             "dialogue_te": (
                 f"Mee business gurinchi customers ki telusa? "
                 f"{name} tho parichayam avvandi!"
@@ -193,7 +193,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             ),
             "presenter_action": "presenter_explains_with_open_hand",
             "camera": "pan_right",
-            "transition": "soft_wipe",
+            "transition": "whip_pan",
             "dialogue_te": (
                 "Mee customers ee samasyani edurkontunnara? "
                 f"{problem}"
@@ -213,7 +213,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 12,
             "purpose": "Introduce the business as the solution",
             "visual_prompt": (
-                f"Create a visually rich illustrated reveal of {name}. "
+                f"Create a visually rich cinematic photographic reveal of {name}. "
                 f"Show {product} in a believable business environment"
                 f"{location_text}. "
                 "Use a fresh camera composition, clear foreground, "
@@ -221,7 +221,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             ),
             "presenter_action": "presenter_points_to_business",
             "camera": "gentle_push_in",
-            "transition": "illustrated_pop",
+            "transition": "match_cut",
             "dialogue_te": (
                 f"Ee samasyaki oka manchi solution - {name}. "
                 f"Meeku andinche service: {product}."
@@ -271,7 +271,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             "duration_seconds": 9,
             "purpose": "Finish with a clear next step",
             "visual_prompt": (
-                f"Create a bright, polished illustrated closing scene "
+                f"Create a bright, polished photorealistic closing scene "
                 f"featuring {name}. "
                 "The presenter confidently invites the viewer to act. "
                 "Use a clean professional business backdrop, "
@@ -279,7 +279,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
             ),
             "presenter_action": "presenter_invites_viewer",
             "camera": "slow_push_in",
-            "transition": "clean_end_card",
+            "transition": "cinematic_fade",
             "dialogue_te": f"{cta}! {name} ni ippude sampradinchandi.",
             "dialogue_voice_te": f"{cta}! {name} ను ఇప్పుడే సంప్రదించండి.",
             "subtitle_te": cta,
@@ -305,7 +305,7 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
 
     return {
         "version": VERSION,
-        "style": "illustrated_storytelling",
+        "style": "photo_led_cinematic",
         "format": "1080x1920",
         "fps": 30,
         "project": {
@@ -543,7 +543,7 @@ def _normalise(
                 scene.get("camera") or "slow_push_in"
             ),
             "transition": str(
-                scene.get("transition") or "soft_wipe"
+                scene.get("transition") or "whip_pan"
             ),
             "dialogue_te": dialogue,
             "dialogue_voice_te": dialogue_voice,
@@ -567,7 +567,7 @@ def _normalise(
     return {
         "version": VERSION,
         "target_duration_seconds": target_total,
-        "style": "illustrated_storytelling",
+        "style": "photo_led_cinematic",
         "format": "1080x1920",
         "fps": 30,
         "project": {
@@ -599,7 +599,7 @@ def _ask_model(req: StoryboardRequest) -> dict[str, Any]:
 
     prompt = f"""
 You are an expert advertising creative director,
-professional illustrated storyteller, and Roman Telugu scriptwriter.
+professional commercial film director, and Roman Telugu scriptwriter.
 
 Create EXACTLY FIVE scenes in this order:
 
@@ -635,15 +635,15 @@ Roman Telugu examples:
 "Mana service tho mee pani easy avuthundi."
 "Ippude mammalni sampradinchandi."
 
-VISUAL STORYTELLING REQUIREMENTS:
+CINEMATIC PHOTO STORY REQUIREMENTS:
 
-- Use illustrated storytelling, not stick figures.
+- Use real-world photorealistic commercial photography, never cartoon/vector art.
 - Create a polished professional business advertisement.
-- Use expressive characters and detailed environments.
-- Maintain one consistent presenter character.
+- Use authentic people, real locations, natural expressions, documentary-style commercial photography.
+- Do not use a recurring cartoon presenter. Prioritize real customers, staff, products and locations.
 - Give every scene a different composition.
 - Show clear character actions and emotions.
-- Describe visual actions, not static presentation slides.
+- Describe a cinematic live-action shot with subject, environment, lighting, lens, composition and movement; never design a slide.
 - Use interesting foreground and background details.
 - Use a strong visual focal point in every scene.
 - Avoid repeating the same layout in every scene.
@@ -692,12 +692,12 @@ Use suitable camera directions such as:
 
 TRANSITIONS:
 
-Use suitable transitions such as:
-- quick_illustrated_reveal
-- soft_wipe
-- illustrated_pop
+Use film-style transitions such as:
+- whip_pan
+- whip_pan
 - match_cut
-- clean_end_card
+- match_cut
+- cinematic_fade
 
 OUTPUT REQUIREMENTS:
 
@@ -725,7 +725,7 @@ JSON STRUCTURE:
       "visual_prompt": "Detailed English illustration description",
       "presenter_action": "presenter_turns_toward_customer_and_points",
       "camera": "slow_push_in",
-      "transition": "quick_illustrated_reveal",
+      "transition": "whip_pan",
       "dialogue_te": "Mee business ni customers ki parichayam cheyyandi!",
       "subtitle_te": "Mee business - Mee success",
       "subtitle_native_te": "మీ వ్యాపారాన్ని పరిచయం చేయండి",
