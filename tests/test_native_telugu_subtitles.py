@@ -22,7 +22,7 @@ class NativeTeluguSubtitleTests(unittest.TestCase):
         lines = wrap_preserve_script(draw, text, object(), width=150, limit=4)
         self.assertTrue(lines)
         self.assertIn("మీ", " ".join(lines))
-        self.assertTrue(any(any("\\u0c00" <= ch <= "\\u0c7f" for ch in line) for line in lines))
+        self.assertTrue(any(any(0x0C00 <= ord(ch) <= 0x0C7F for ch in line) for line in lines))
 
     def test_centered_caption_draws_native_text(self):
         draw = FakeDraw()
