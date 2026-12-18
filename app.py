@@ -557,15 +557,15 @@ def call(cmd, timeout=60):
         print(f"FFMPEG_TIMEOUT after={timeout}s", flush=True)
         raise RuntimeError(f"FFmpeg encode exceeded {timeout} seconds and was stopped.") from exc
     if p.returncode:
-        raise RuntimeError((p.stderr or p.stdout or "FFmpeg failed")[-2500:])
+        raise RuntimeError(f"FFmpeg exited with code {p.returncode}: " + (p.stderr or p.stdout or "FFmpeg failed")[-3500:])
     print("FFMPEG_DONE " + str(cmd[-1]), flush=True)
 
 def join_with_transitions(clips, durations, output, warnings, scenes=None):
-    """Render real FFmpeg video transitions while keeping narration gap-free.
+    """Join scenes pairwise to cap peak memory during 1080x1920 xfade.
 
-    Scene clips share dimensions and frame rate. The final xfade pass creates
-    visible transitions; audio is concatenated in sequence so Telugu words
-    from adjacent scenes never overlap.
+    The previous implementation decoded every scene at once in one large
+    filter graph. Pairwise compositing keeps at most two 1080x1920 inputs open,
+    standardizes audio before concatenation, and preserves narration order.
     """
     if not clips:
         raise ValueError("No scene clips were provided for concatenation.")
@@ -586,42 +586,42 @@ def join_with_transitions(clips, durations, output, warnings, scenes=None):
         "dissolve": "dissolve",
     }
     transition_seconds = max(0.25, min(0.55, float(os.getenv("TRANSITION_SECONDS", "0.42"))))
-    graph = []
-    for i in range(len(clips)):
-        graph.append(f"[{i}:v]settb=AVTB,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v{i}]")
-        graph.append(f"[{i}:a]asetpts=PTS-STARTPTS[a{i}]")
-
-    current = "v0"
+    current = clips[0]
     elapsed = float(durations[0])
+
     for i in range(1, len(clips)):
         scene = (scenes or [])[i - 1] if scenes and i - 1 < len(scenes) else {}
         requested = str(scene.get("transition", "fade")).lower()
         transition = transition_names.get(requested, "fade")
         offset = max(0.05, elapsed - transition_seconds)
-        out_label = f"vx{i}"
-        graph.append(
-            f"[{current}][v{i}]xfade=transition={transition}:"
-            f"duration={transition_seconds:.3f}:offset={offset:.3f}[{out_label}]"
-        )
-        current = out_label
-        elapsed += float(durations[i]) - transition_seconds
+        next_output = output if i == len(clips) - 1 else clips[0].parent / f"transition_{i}.mp4"
 
-    audio_inputs = "".join(f"[a{i}]" for i in range(len(clips)))
-    graph.append(f"{audio_inputs}concat=n={len(clips)}:v=0:a=1[aout]")
-    hold = transition_seconds * (len(clips) - 1)
-    graph.append(f"[{current}]tpad=stop_mode=clone:stop_duration={hold:.3f}[vfinal]")
-    cmd = ["ffmpeg", "-y", "-threads", "2"]
-    for clip in clips:
-        cmd.extend(["-i", str(clip)])
-    cmd.extend([
-        "-filter_complex", ";".join(graph),
-        "-map", "[vfinal]", "-map", "[aout]",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-        "-threads", "2", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "160k",
-        "-movflags", "+faststart", str(output)
-    ])
-    call(cmd, timeout=240)
+        graph = [
+            f"[0:v]settb=AVTB,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v0]",
+            f"[1:v]settb=AVTB,setpts=PTS-STARTPTS,fps={FPS},format=yuv420p[v1]",
+            f"[v0][v1]xfade=transition={transition}:duration={transition_seconds:.3f}:offset={offset:.3f}[vx]",
+            "[0:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS[a0]",
+            "[1:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=PTS-STARTPTS[a1]",
+            "[a0][a1]concat=n=2:v=0:a=1[aout]",
+            f"[vx]tpad=stop_mode=clone:stop_duration={transition_seconds:.3f}[vfinal]",
+        ]
+        cmd = [
+            "ffmpeg", "-y", "-filter_complex_threads", "1", "-threads", "1",
+            "-i", str(current), "-i", str(clips[i]),
+            "-filter_complex", ";".join(graph),
+            "-map", "[vfinal]", "-map", "[aout]",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
+            "-threads", "1", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k",
+            "-movflags", "+faststart", str(next_output),
+        ]
+        print(f"TRANSITION_PAIR_START pair={i}/{len(clips)-1} type={transition}", flush=True)
+        call(cmd, timeout=300)
+        current = next_output
+        elapsed += float(durations[i])
+
+    if current != output:
+        current.replace(output)
 
 
 def _probe_audio_seconds(path: Path) -> float:
@@ -840,8 +840,8 @@ def run_render_job(job: str, data: dict[str, Any], work: Path, output: Path):
         with JOBS_LOCK:
             JOBS[job] = dict(state)
     except Exception as exc:
-        print(f"RENDER_JOB_FAILED {job}: {type(exc).__name__}: {str(exc)[-1200:]}", flush=True)
-        state.update({"status": "failed", "error": f"{type(exc).__name__}: {str(exc)[-1200:]}"})
+        print(f"RENDER_JOB_FAILED {job}: {type(exc).__name__}: {str(exc)[-4000:]}", flush=True)
+        state.update({"status": "failed", "error": f"{type(exc).__name__}: {str(exc)[-4000:]}"})
         save_job(job, state)
         with JOBS_LOCK:
             JOBS[job] = dict(state)
