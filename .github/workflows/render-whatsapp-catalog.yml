@@ -39,7 +39,7 @@ jobs:
           cat > /tmp/storyboard.json <<'JSON'
           {
             "storyboard": {
-              "version": "3.19.0",
+              "version": "3.20.0",
               "style": "illustrated_storytelling",
               "format": "1080x1920",
               "fps": 30,
