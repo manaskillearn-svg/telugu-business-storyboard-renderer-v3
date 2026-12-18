@@ -15,7 +15,11 @@ def _run(args, timeout=45):
     result = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout or "media audit failed")[-1200:])
-    return result.stdout or ""
+    return (result.stdout or "") + "\n" + (result.stderr or "")
+
+
+def has_telugu_script(value: str) -> bool:
+    return any("\\u0c00" <= ch <= "\\u0c7f" for ch in str(value or ""))
 
 
 def audit_publishability(path: Path, storyboard: dict) -> dict:
