@@ -12,11 +12,12 @@ FastAPI service that turns a structured Telugu business storyboard into a vertic
 - Narration is intentionally strict: each scene must include `dialogue_voice_te` containing native Telugu-script text. If it is missing, the renderer fails instead of silently substituting a different voice.
 - Retry handling for transient neural TTS failures (up to four attempts per scene).
 - Telugu font detection and Telugu subtitle rendering.
-- Topic-aware illustrated business visuals, scene transitions, and camera movement.
+- Topic-aware illustrated business visuals, real FFmpeg xfade scene transitions (wipe, smooth wipe, circle reveal, dissolve and fade), animated camera movement, ambient depth accents, and a held closing frame to preserve narration duration.
+- Voice-only Telugu mix with presence EQ, light compression, loudness normalization, and no automatically added background music.
 - MP4 integrity validation with ffprobe before a job is marked completed.
 - Optional API-key protection via `RENDERER_API_KEY`.
 
-This is a custom illustrated renderer, not a photorealistic video model or human voice actor. Visual quality depends on the storyboard and the current scene-art library.
+This is a custom illustrated renderer with 2.5D-style camera treatment, not true 3D/photorealistic generated footage or a human voice actor. Telugu narration is synthetic Edge TTS (`te-IN-MohanNeural` by default). Visual quality depends on the storyboard and the current scene-art library; every generated reel still needs human review before publishing.
 
 ## API
 
