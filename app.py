@@ -509,7 +509,7 @@ def camera_filter(scene, frames):
     elif camera in ("drift_left", "pan_left"):
         zoom = "1.095+0.018*n/(30*%.3f)" % duration
     elif camera in ("drift_right", "pan_right"):
-        zoom = "1.085+0.012*n/(30*%.3f)" % duration
+        zoom = "1.095+0.018*n/(30*%.3f)" % duration
     else:
         zoom = "1.085+0.045*n/(30*%.3f)" % duration
 
@@ -545,16 +545,16 @@ def camera_filter(scene, frames):
         f"{overlays}format=yuv420p"
     )
 
-def call(cmd):
+def call(cmd, timeout=60):
     print("FFMPEG_START " + " ".join(str(x) for x in cmd[-8:]), flush=True)
     try:
         p = subprocess.run(
             cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, timeout=60, check=False
+            stderr=subprocess.PIPE, text=True, timeout=timeout, check=False
         )
     except subprocess.TimeoutExpired as exc:
-        print("FFMPEG_TIMEOUT after=60s", flush=True)
-        raise RuntimeError("FFmpeg scene encode exceeded 60 seconds and was stopped.") from exc
+        print(f"FFMPEG_TIMEOUT after={timeout}s", flush=True)
+        raise RuntimeError(f"FFmpeg encode exceeded {timeout} seconds and was stopped.") from exc
     if p.returncode:
         raise RuntimeError((p.stderr or p.stdout or "FFmpeg failed")[-2500:])
     print("FFMPEG_DONE " + str(cmd[-1]), flush=True)
@@ -620,7 +620,7 @@ def join_with_transitions(clips, durations, output, warnings, scenes=None):
         "-c:a", "aac", "-b:a", "160k",
         "-movflags", "+faststart", str(output)
     ])
-    call(cmd)
+    call(cmd, timeout=240)
 
 
 def _probe_audio_seconds(path: Path) -> float:
