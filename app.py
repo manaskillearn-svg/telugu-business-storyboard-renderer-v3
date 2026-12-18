@@ -400,66 +400,115 @@ def _draw_business_object(d, kind, brand, scene_type):
 
 
 def scene_art(canvas, scene, index, brand, data):
-    """Compose a different business-relevant visual for each storyboard beat."""
-    d=ImageDraw.Draw(canvas,"RGBA")
-    typ=str(scene.get("type","")).lower()
-    prompt=str(scene.get("visual_prompt","")).lower()
-    project=data.get("project",{}) or {}
-    industry=" ".join(str(project.get(k,"")) for k in ("business_type","product_or_service","business_name")).lower()
-    words=industry+" "+prompt
-    if any(k in words for k in ("restaurant","food","cafe","coffee","bakery","hotel","tiffin","meal")): kind="food"
-    elif any(k in words for k in ("school","course","learn","student","training","education","tuition","skill")): kind="education"
-    elif any(k in words for k in ("shop","store","retail","product","fashion","clothing","market","ecommerce","e-commerce")): kind="retail"
-    elif any(k in words for k in ("salon","beauty","hair","spa","makeup")): kind="salon"
-    elif any(k in words for k in ("farm","agri","crop","farmer","organic","dairy")): kind="agriculture"
-    elif any(k in words for k in ("gym","fitness","yoga","workout","health club")): kind="fitness"
-    elif any(k in words for k in ("software","app","tech","digital","website","ai","computer")): kind="technology"
-    else: kind="service"
+    """Layered, topic-aware illustrated sets with distinct story compositions."""
+    d = ImageDraw.Draw(canvas, "RGBA")
+    typ = str(scene.get("type", "")).lower()
+    prompt = str(scene.get("visual_prompt", "")).lower()
+    project = data.get("project", {}) or {}
+    industry = " ".join(str(project.get(k, "")) for k in ("business_type", "product_or_service", "business_name")).lower()
+    words = industry + " " + prompt
+    if any(k in words for k in ("restaurant", "food", "cafe", "coffee", "bakery", "hotel", "tiffin", "meal")): kind = "food"
+    elif any(k in words for k in ("school", "course", "learn", "student", "training", "education", "tuition", "skill")): kind = "education"
+    elif any(k in words for k in ("shop", "store", "retail", "product", "fashion", "clothing", "market", "ecommerce", "e-commerce")): kind = "retail"
+    elif any(k in words for k in ("salon", "beauty", "hair", "spa", "makeup")): kind = "salon"
+    elif any(k in words for k in ("farm", "agri", "crop", "farmer", "organic", "dairy")): kind = "agriculture"
+    elif any(k in words for k in ("gym", "fitness", "yoga", "workout", "health club")): kind = "fitness"
+    elif any(k in words for k in ("software", "app", "tech", "digital", "website", "ai", "computer")): kind = "technology"
+    else: kind = "service"
 
-    # Stage-specific framing makes the same business feel like a short story.
-    if typ=="hook":
-        d.ellipse((760,300,1080,620),fill=(*brand,65))
-        _draw_person(d,330,720,1.05,brand,"worried")
-        _draw_business_object(d,kind,brand,typ)
-        rounded(d,(630,470,970,610),32,(255,255,255,245),outline=(*brand,255),width=5)
-        d.ellipse((680,510,735,565),fill=(225,93,80,255))
-        d.line((708,520,708,548),fill="white",width=8)
-        d.ellipse((703,555,713,565),fill="white")
-    elif typ=="problem":
-        d.rectangle((0,1150,W,1380),fill=(34,42,57,255))
-        _draw_person(d,260,700,0.95,brand,"worried")
-        _draw_business_object(d,kind,brand,typ)
-        for x,y in [(760,420),(890,560),(710,690)]:
-            d.ellipse((x-34,y-34,x+34,y+34),fill=(238,112,99,235))
-            d.line((x-13,y-13,x+13,y+13),fill="white",width=8)
-            d.line((x+13,y-13,x-13,y+13),fill="white",width=8)
-    elif typ=="solution":
-        _draw_business_object(d,kind,brand,typ)
-        _draw_person(d,825,760,0.85,brand,"happy")
-        d.ellipse((120,500,310,690),fill=(*brand,255))
-        d.line((170,590,220,640,275,540),fill="white",width=18)
-    elif typ=="benefit":
-        _draw_business_object(d,kind,brand,typ)
-        _draw_person(d,280,720,0.9,brand,"happy")
-        d.ellipse((760,400,1010,650),fill=(250,204,110,255))
-        d.line((820,535,875,590,965,465),fill=(40,92,68,255),width=24)
-        for x,h in [(650,140),(760,230),(870,330)]:
+    # Environment layers: distant silhouettes, mid-ground set pieces and a foreground floor.
+    # This creates readable depth before the hero illustration is drawn.
+    d.ellipse((90, 470, 990, 1380), fill=(255, 255, 255, 17))
+    d.ellipse((180, 590, 900, 1270), outline=(255, 255, 255, 35), width=5)
+    d.rectangle((0, 1190, W, 1420), fill=(4, 13, 27, 65))
+    d.line((0, 1190, W, 1190), fill=(*brand, 115), width=5)
+    for x in (70, 1010):
+        d.ellipse((x-90, 360, x+90, 540), fill=(*brand, 30))
+    # Context props make the business category legible at a glance.
+    if kind == "food":
+        rounded(d, (670, 720, 1010, 1100), 36, (247, 225, 192, 235), outline=(255,255,255,180), width=6)
+        rounded(d, (715, 780, 965, 1015), 24, (118, 69, 48, 255))
+        d.ellipse((745, 800, 935, 990), fill=(242, 198, 111, 255))
+        d.ellipse((785, 830, 895, 940), fill=(95, 142, 83, 255))
+        d.line((840, 820, 870, 910), fill=(255,255,255,190), width=8)
+        d.rectangle((640, 1100, 1040, 1140), fill=(226, 179, 116, 255))
+    elif kind == "education":
+        rounded(d, (650, 560, 1015, 1060), 28, (26, 49, 68, 240), outline=(255,255,255,170), width=6)
+        rounded(d, (690, 600, 975, 880), 12, (65, 111, 119, 255))
+        d.line((725, 690, 920, 690), fill=(250,250,245,220), width=10)
+        d.line((725, 750, 880, 750), fill=(250,250,245,190), width=8)
+        d.line((725, 810, 900, 810), fill=(250,250,245,190), width=8)
+        for j in range(3):
+            rounded(d, (700+j*92, 930, 775+j*92, 1035), 10, (214, 164+j*12, 91, 255))
+    elif kind == "retail":
+        rounded(d, (660, 520, 1030, 1110), 28, (246, 248, 250, 235), outline=(255,255,255,180), width=6)
+        for yy in (700, 890, 1070):
+            d.rectangle((690, yy, 1000, yy+15), fill=(107, 79, 61, 255))
+        for xx, cc in ((715,(225,112,112,255)),(805,(103,157,188,255)),(895,(224,183,102,255))):
+            rounded(d,(xx,610,xx+62,690),14,cc)
+            rounded(d,(xx,800,xx+62,875),14,cc)
+            rounded(d,(xx,970,xx+62,1050),14,cc)
+    elif kind == "technology":
+        rounded(d, (650, 550, 1020, 1080), 32, (14, 28, 45, 245), outline=(255,255,255,175), width=6)
+        rounded(d, (685, 590, 985, 1000), 16, (40, 82, 105, 255))
+        for j, h in enumerate((120, 205, 270, 185)):
+            rounded(d, (715+j*62, 940-h, 750+j*62, 940), 8, (*brand, 255))
+        d.line((710, 780, 790, 710, 860, 750, 950, 650), fill=(255,211,115,255), width=10)
+    elif kind == "agriculture":
+        for x, h in ((690,230),(800,320),(910,250)):
+            d.line((x, 1150, x-35, 1150-h), fill=(93,173,111,255), width=14)
+            d.ellipse((x-75, 830-h//3, x-5, 930-h//3), fill=(117,190,104,220))
+            d.ellipse((x+5, 900-h//2, x+80, 1000-h//2), fill=(141,201,113,220))
+    elif kind == "fitness":
+        rounded(d, (700, 620, 1000, 1040), 34, (25, 43, 61, 225), outline=(255,255,255,170), width=6)
+        d.line((750, 770, 950, 770), fill=(222,230,235,255), width=22)
+        for x in (745, 945):
+            rounded(d,(x-24,690,x+24,850),12,(224,164,89,255))
+        d.ellipse((810, 860, 900, 950), outline=(255,211,115,255), width=16)
+    else:
+        rounded(d, (700, 630, 1010, 1050), 30, (242,247,250,225), outline=(255,255,255,170), width=6)
+        d.line((745, 760, 950, 760), fill=(*brand,255), width=12)
+        d.line((745, 820, 910, 820), fill=(110,130,145,220), width=9)
+        d.line((745, 880, 930, 880), fill=(110,130,145,180), width=9)
+
+    # Distinct story beat: show a need, then a response, then a positive outcome.
+    if typ == "hook":
+        _draw_person(d, 300, 760, 1.02, brand, "worried")
+        _draw_business_object(d, kind, brand, typ)
+        rounded(d, (660, 440, 980, 590), 30, (255,255,255,245), outline=(*brand,255), width=5)
+        d.ellipse((690, 485, 745, 540), fill=(225,93,80,255))
+        d.line((718, 495, 718, 523), fill="white", width=8)
+        d.ellipse((713, 530, 723, 540), fill="white")
+    elif typ == "problem":
+        _draw_person(d, 270, 760, 1.0, brand, "worried")
+        _draw_business_object(d, kind, brand, typ)
+        for x,y in ((760,430),(900,560),(730,700)):
+            d.ellipse((x-34,y-34,x+34,y+34), fill=(238,112,99,235))
+            d.line((x-13,y-13,x+13,y+13), fill="white", width=8)
+            d.line((x+13,y-13,x-13,y+13), fill="white", width=8)
+    elif typ == "solution":
+        _draw_business_object(d, kind, brand, typ)
+        _draw_person(d, 300, 760, 0.92, brand, "happy")
+        d.ellipse((770, 440, 950, 620), fill=(*brand,230))
+        d.line((815, 530, 860, 575, 915, 490), fill="white", width=18)
+    elif typ == "benefit":
+        _draw_business_object(d, kind, brand, typ)
+        _draw_person(d, 300, 760, 0.92, brand, "happy")
+        d.ellipse((770, 420, 1000, 650), fill=(250,204,110,245))
+        d.line((825, 535, 875, 585, 960, 475), fill=(40,92,68,255), width=24)
+        for x,h in ((650,140),(760,230),(870,330)):
             rounded(d,(x,1190-h,x+72,1190),18,(*brand,220))
     else:
-        # Business-specific end card. Never stamp the renderer owner's brand
-        # onto a customer's advertisement.
         business_name = str(project.get("business_name") or "Your Business").strip()
         product = str(project.get("product_or_service") or "").strip()
-        mark = _business_monogram(business_name)
-        for r in (360,270,180):
-            d.ellipse((540-r,790-r,540+r,790+r),outline=(*brand,150),width=13)
-        d.rounded_rectangle((250,545,830,1115),radius=80,fill=(255,255,255,245),outline=(*brand,255),width=8)
-        d.ellipse((420,625,660,865),fill=(*brand,255))
-        centered(d,mark,700,font(105),"white",200)
-        centered(d,business_name,900,font(48),(35,65,85,255),500)
+        for r in (390,300,210):
+            d.ellipse((540-r, 800-r, 540+r, 800+r), outline=(*brand,130), width=12)
+        rounded(d,(220,520,860,1190),54,(255,255,255,248),outline=(*brand,255),width=8)
+        d.ellipse((415,610,665,860),fill=(*brand,255))
+        centered(d,_business_monogram(business_name),685,font(105),"white",210)
+        centered(d,business_name,925,font(48),(35,65,85,255),560)
         if product:
-            centered(d,product,1000,font(27),(75,88,98,255),500)
-
+            centered(d,product,1025,font(27),(75,88,98,255),540)
 
 def draw_scene(data, scene, index, total, path):
     """Premium, mascot-free scene layout with one clear message hierarchy."""
