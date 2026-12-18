@@ -292,6 +292,17 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         },
     ]
 
+    # Native Telugu captions are intentionally shorter than narration.
+    native_captions = [
+        "మీ వ్యాపారాన్ని పరిచయం చేయండి",
+        "కస్టమర్ల సమస్యను అర్థం చేసుకోండి",
+        "మీకు సరైన పరిష్కారం",
+        "సులభమైన అనుభవం",
+        "ఈరోజే సంప్రదించండి",
+    ]
+    for scene, caption in zip(scenes, native_captions):
+        scene["subtitle_native_te"] = caption
+
     return {
         "version": VERSION,
         "style": "illustrated_storytelling",
