@@ -31,7 +31,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.21.0"
+VERSION = "3.21.1"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -525,12 +525,15 @@ def _download_commons_photo(query, cache_dir, scene_type):
     cache_dir.mkdir(parents=True, exist_ok=True)
     target = cache_dir / (hashlib.sha256((query + scene_type).encode()).hexdigest()[:18] + '.jpg')
     if target.exists() and target.stat().st_size > 12000: return target
-    params = {'action':'query','format':'json','generator':'search','gsrsearch':'filetype:bitmap ' + query,'gsrnamespace':'6','gsrlimit':'8','prop':'imageinfo','iiprop':'url|size|mime','iiurlwidth':'1400'}
+    params = {'action':'query','format':'json','generator':'search','gsrsearch': query,'gsrnamespace':'6','gsrlimit':'8','prop':'imageinfo','iiprop':'url|size|mime','iiurlwidth':'1400'}
     url = 'https://commons.wikimedia.org/w/api.php?' + urllib.parse.urlencode(params)
     try:
         req = urllib.request.Request(url, headers={'User-Agent':'ManaSkillTeluguReelRenderer/3.21'})
         with urllib.request.urlopen(req, timeout=7) as response: payload = json.loads(response.read(1500000).decode('utf-8'))
         pages = list((payload.get('query', {}).get('pages') or {}).values())
+        if not pages:
+            print('PHOTO_ASSET_NO_RESULTS scene=' + scene_type + ' query=' + query[:120], flush=True)
+            return None
         pages.sort(key=lambda p: (p.get('imageinfo',[{}])[0].get('width',0) < 900, -p.get('imageinfo',[{}])[0].get('width',0)))
         for page in pages:
             info = (page.get('imageinfo') or [{}])[0]
