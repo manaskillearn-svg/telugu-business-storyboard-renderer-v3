@@ -19,7 +19,7 @@ BASE_URL = os.getenv(
 MODEL = os.getenv("LLM_MODEL", "auto")
 API_KEY = os.getenv("LLM_API_KEY", "").strip()
 
-VERSION = "3.5.0"
+VERSION = "3.6.0"
 
 TELUGU_SCRIPT = re.compile(r"[\u0C00-\u0C7F]")
 
