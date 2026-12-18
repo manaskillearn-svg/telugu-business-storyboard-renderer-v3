@@ -18,6 +18,7 @@ from gtts import gTTS
 import edge_tts
 
 from storyboard_engine import router as storyboard_router
+from publishability import audit_publishability
 
 BASE = Path(__file__).parent
 VIDEOS = Path(os.getenv("VIDEO_DIR", str(BASE / "videos")))
@@ -27,7 +28,7 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 PRESENTER_PATH = BASE / "assets" / "presenter.png"
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3.18.0"
+VERSION = "3.19.0"
 KEY = os.getenv("RENDERER_API_KEY", "").strip()
 TTS_LANG = os.getenv("TTS_LANG", "te").strip() or "te"
 TTS_VOICE = os.getenv("TTS_VOICE", "te-IN-MohanNeural").strip() or "te-IN-MohanNeural"
@@ -828,10 +829,13 @@ def run_render_job(job: str, data: dict[str, Any], work: Path, output: Path):
         temp_output = output.with_name(output.stem + ".rendering.mp4")
         warnings = render(data, work, temp_output)
         media = validate_mp4(temp_output, expected)
+        publishability = audit_publishability(temp_output, data)
         temp_output.replace(output)
         state.update({"status": "completed", "video_url": f"/videos/{job}.mp4",
-                      "warnings": warnings, "media": media,
-                      "message": "Render complete and MP4 integrity verified."})
+                      "warnings": warnings, "media": media, "publishability": publishability,
+                      "message": ("Render complete; automated publishability checks passed. Human approval is still required."
+                                  if publishability.get("ready") else
+                                  "Render complete; quality checks require human review before publishing.")})
         save_job(job, state)
         with JOBS_LOCK:
             JOBS[job] = dict(state)
