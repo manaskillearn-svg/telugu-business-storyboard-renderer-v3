@@ -1,0 +1,208 @@
+name: Render one WhatsApp Catalog reel
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/render-whatsapp-catalog.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Wait for Railway renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 72); do
+            if curl -fsS "https://telugu-business-storyboard-renderer-v3-production.up.railway.app/health" >/tmp/health.json; then
+              cat /tmp/health.json
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Renderer did not become healthy within six minutes." >&2
+          exit 1
+
+      - name: Submit the 35-second Telugu storyboard
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/storyboard.json <<'JSON'
+          {
+            "storyboard": {
+              "version": "3.19.0",
+              "style": "illustrated_storytelling",
+              "format": "1080x1920",
+              "fps": 30,
+              "project": {
+                "business_name": "Mana Digital Solutions",
+                "business_type": "retail and small business digital tools",
+                "product_or_service": "WhatsApp Business Catalog setup and product showcase",
+                "target_customer": "local shop owners and small business owners"
+              },
+              "branding": {
+                "brand_color": "#087F8C",
+                "cta": "Mee catalog ni ee roje create cheyyandi",
+                "text_color": "#FFFFFF"
+              },
+              "presenter": {
+                "id": "main_presenter",
+                "consistent": true
+              },
+              "scenes": [
+                {
+                  "id": "scene_01",
+                  "type": "hook",
+                  "duration_seconds": 7,
+                  "purpose": "Hook local shop owners with the idea of showing products clearly",
+                  "visual_prompt": "A busy Indian retail shop owner welcoming a customer, clear product shelves, polished modern storefront, confident customer interaction, premium commercial composition",
+                  "presenter_action": "presenter_turns_toward_customer_and_points",
+                  "camera": "slow_push_in",
+                  "transition": "quick_illustrated_reveal",
+                  "dialogue_te": "Mee shop products anni customers ki easy ga chupinchalani unda?",
+                  "dialogue_voice_te": "మీ షాప్‌లోని ఉత్పత్తులన్నీ కస్టమర్లకు సులభంగా చూపించాలనుకుంటున్నారా?",
+                  "subtitle_te": "Mee products anni okachota chupinchandi",
+                  "board": {
+                    "headline": "Mee products okachota",
+                    "elements": [{"text": "Photos"}, {"text": "Prices"}]
+                  }
+                },
+                {
+                  "id": "scene_02",
+                  "type": "problem",
+                  "duration_seconds": 7,
+                  "purpose": "Show the repetitive work of sending product photos one by one",
+                  "visual_prompt": "A small Indian shop owner overwhelmed by repeated customer messages and scattered product photos, realistic retail counter, clear emotional storytelling",
+                  "presenter_action": "presenter_explains_with_open_hand",
+                  "camera": "pan_right",
+                  "transition": "soft_wipe",
+                  "dialogue_te": "Prathi customer ki photos, details separate ga pampadam time teesukuntundi.",
+                  "dialogue_voice_te": "ప్రతి కస్టమర్‌కు ఫోటోలు, వివరాలు విడివిడిగా పంపడం సమయం తీసుకుంటుంది.",
+                  "subtitle_te": "Prathi sari photos pampalsina pani ledu",
+                  "board": {
+                    "headline": "Repeated messages tagginchandi",
+                    "elements": [{"text": "Time save"}, {"text": "Clear details"}]
+                  }
+                },
+                {
+                  "id": "scene_03",
+                  "type": "solution",
+                  "duration_seconds": 7,
+                  "purpose": "Introduce WhatsApp Business Catalog as a product showcase",
+                  "visual_prompt": "A modern retail product showcase with a smartphone displaying a neat business catalog, product photos, names, descriptions and prices, clean premium teal interface",
+                  "presenter_action": "presenter_points_to_business",
+                  "camera": "gentle_push_in",
+                  "transition": "illustrated_pop",
+                  "dialogue_te": "WhatsApp Business Catalog lo product photos, names, prices add cheyyandi.",
+                  "dialogue_voice_te": "వాట్సాప్ బిజినెస్ క్యాటలాగ్‌లో ఉత్పత్తుల ఫోటోలు, పేర్లు, ధరలు జోడించండి.",
+                  "subtitle_te": "WhatsApp Business Catalog",
+                  "board": {
+                    "headline": "Mee digital product catalog",
+                    "elements": [{"text": "Photos"}, {"text": "Descriptions"}]
+                  }
+                },
+                {
+                  "id": "scene_04",
+                  "type": "benefit",
+                  "duration_seconds": 7,
+                  "purpose": "Show customers browsing the catalog and choosing items",
+                  "visual_prompt": "A happy customer browsing a tidy digital product catalog on a phone while a small business owner serves them, bright shop environment, clear product tiles",
+                  "presenter_action": "presenter_smiles_and_gestures_to_benefit",
+                  "camera": "subtle_camera_drift",
+                  "transition": "match_cut",
+                  "dialogue_te": "Customers catalog browse chesi, nachina products gurinchi message cheyyachu.",
+                  "dialogue_voice_te": "కస్టమర్లు క్యాటలాగ్‌ను చూసి, నచ్చిన ఉత్పత్తుల గురించి మెసేజ్ చేయవచ్చు.",
+                  "subtitle_te": "Customers easy ga browse chestaru",
+                  "board": {
+                    "headline": "Easy product discovery",
+                    "elements": [{"text": "Browse"}, {"text": "Ask"}]
+                  }
+                },
+                {
+                  "id": "scene_05",
+                  "type": "cta",
+                  "duration_seconds": 7,
+                  "purpose": "Give a clear, practical next step",
+                  "visual_prompt": "A polished small business end card with a smartphone product catalog, elegant retail products, teal and white brand styling, confident closing composition",
+                  "presenter_action": "presenter_invites_viewer",
+                  "camera": "slow_pull_out",
+                  "transition": "clean_end_card",
+                  "dialogue_te": "WhatsApp Business open chesi Tools lo Catalog select cheyyandi. Ee roje start cheyyandi!",
+                  "dialogue_voice_te": "వాట్సాప్ బిజినెస్ ఓపెన్ చేసి, టూల్స్‌లో క్యాటలాగ్ ఎంచుకోండి. ఈరోజే ప్రారంభించండి!",
+                  "subtitle_te": "Ippude mee catalog create cheyyandi",
+                  "board": {
+                    "headline": "Start your catalog today",
+                    "elements": [{"text": "Tools"}, {"text": "Catalog"}]
+                  }
+                }
+              ]
+            }
+          }
+          JSON
+
+          response=$(curl -fsS --max-time 45 \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/storyboard.json \
+            "https://telugu-business-storyboard-renderer-v3-production.up.railway.app/render")
+          echo "$response" | tee /tmp/render-submit.json
+          job_id=$(python3 -c 'import json; print(json.load(open("/tmp/render-submit.json"))["job_id"])')
+          if [ -z "$job_id" ]; then
+            echo "Renderer did not return a job ID." >&2
+            exit 1
+          fi
+          echo "RENDER_JOB_ID=$job_id" >> "$GITHUB_ENV"
+
+      - name: Wait for render and report quality checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://telugu-business-storyboard-renderer-v3-production.up.railway.app"
+          for i in $(seq 1 150); do
+            code=$(curl -sS --max-time 30 -o /tmp/render-status.json -w "%{http_code}" "$base/status/$RENDER_JOB_ID" || true)
+            if [ "$code" = "200" ]; then
+              status=$(python3 -c 'import json; print(json.load(open("/tmp/render-status.json")).get("status","unknown"))')
+              echo "Render status: $status"
+              if [ "$status" = "completed" ]; then
+                cat /tmp/render-status.json
+                python3 - <<'PY'
+          import json, os
+          data=json.load(open("/tmp/render-status.json"))
+          url=data.get("video_url","")
+          if url.startswith("/"):
+              url="https://telugu-business-storyboard-renderer-v3-production.up.railway.app"+url
+          media=data.get("media",{})
+          audit=data.get("publishability",{})
+          print("VIDEO_URL="+url)
+          print("DURATION_SECONDS="+str(media.get("duration_seconds")))
+          print("RESOLUTION="+str(media.get("width"))+"x"+str(media.get("height")))
+          print("PUBLISHABILITY_READY="+str(audit.get("ready")))
+          print("FAILED_CHECKS="+", ".join(audit.get("failed_checks",[])))
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              f.write("# WhatsApp Business Catalog reel\\n\\n")
+              f.write(f"- Video: [Open MP4]({url})\\n")
+              f.write(f"- Duration: {media.get('duration_seconds')} seconds\\n")
+              f.write(f"- Resolution: {media.get('width')}x{media.get('height')}\\n")
+              f.write(f"- Automated checks ready: {audit.get('ready')}\\n")
+              f.write(f"- Failed checks: {', '.join(audit.get('failed_checks',[])) or 'None'}\\n")
+              f.write("- Human review of visuals, subtitles and Telugu pronunciation is still required.\\n")
+          if not audit.get("ready"):
+              raise SystemExit("Technical publishability gate did not pass.")
+          PY
+                exit 0
+              elif [ "$status" = "failed" ]; then
+                cat /tmp/render-status.json
+                exit 1
+              fi
+            else
+              echo "Status request returned HTTP $code; retrying."
+            fi
+            sleep 10
+          done
+          echo "Render did not finish within 25 minutes." >&2
+          cat /tmp/render-status.json || true
+          exit 1
