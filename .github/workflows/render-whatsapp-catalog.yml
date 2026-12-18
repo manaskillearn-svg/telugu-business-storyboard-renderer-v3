@@ -39,7 +39,7 @@ jobs:
           cat > /tmp/storyboard.json <<'JSON'
           {
             "storyboard": {
-              "version": "3.19.0",
+              "version": "3.20.0",
               "style": "illustrated_storytelling",
               "format": "1080x1920",
               "fps": 30,
@@ -71,6 +71,7 @@ jobs:
                   "dialogue_te": "Mee shop products anni customers ki easy ga chupinchalani unda?",
                   "dialogue_voice_te": "మీ షాప్‌లోని ఉత్పత్తులన్నీ కస్టమర్లకు సులభంగా చూపించాలనుకుంటున్నారా?",
                   "subtitle_te": "Mee products anni okachota chupinchandi",
+                  "subtitle_native_te": "మీ ఉత్పత్తులన్నీ ఒకేచోట చూపించండి",
                   "board": {
                     "headline": "Mee products okachota",
                     "elements": [{"text": "Photos"}, {"text": "Prices"}]
@@ -88,6 +89,7 @@ jobs:
                   "dialogue_te": "Prathi customer ki photos, details separate ga pampadam time teesukuntundi.",
                   "dialogue_voice_te": "ప్రతి కస్టమర్‌కు ఫోటోలు, వివరాలు విడివిడిగా పంపడం సమయం తీసుకుంటుంది.",
                   "subtitle_te": "Prathi sari photos pampalsina pani ledu",
+                  "subtitle_native_te": "మళ్లీ మళ్లీ ఫోటోలు పంపాల్సిన అవసరం లేదు",
                   "board": {
                     "headline": "Repeated messages tagginchandi",
                     "elements": [{"text": "Time save"}, {"text": "Clear details"}]
@@ -105,6 +107,7 @@ jobs:
                   "dialogue_te": "WhatsApp Business Catalog lo product photos, names, prices add cheyyandi.",
                   "dialogue_voice_te": "వాట్సాప్ బిజినెస్ క్యాటలాగ్‌లో ఉత్పత్తుల ఫోటోలు, పేర్లు, ధరలు జోడించండి.",
                   "subtitle_te": "WhatsApp Business Catalog",
+                  "subtitle_native_te": "వాట్సాప్ బిజినెస్ క్యాటలాగ్",
                   "board": {
                     "headline": "Mee digital product catalog",
                     "elements": [{"text": "Photos"}, {"text": "Descriptions"}]
@@ -122,6 +125,7 @@ jobs:
                   "dialogue_te": "Customers catalog browse chesi, nachina products gurinchi message cheyyachu.",
                   "dialogue_voice_te": "కస్టమర్లు క్యాటలాగ్‌ను చూసి, నచ్చిన ఉత్పత్తుల గురించి మెసేజ్ చేయవచ్చు.",
                   "subtitle_te": "Customers easy ga browse chestaru",
+                  "subtitle_native_te": "కస్టమర్లు సులభంగా చూడవచ్చు",
                   "board": {
                     "headline": "Easy product discovery",
                     "elements": [{"text": "Browse"}, {"text": "Ask"}]
@@ -139,6 +143,7 @@ jobs:
                   "dialogue_te": "WhatsApp Business open chesi Tools lo Catalog select cheyyandi. Ee roje start cheyyandi!",
                   "dialogue_voice_te": "వాట్సాప్ బిజినెస్ ఓపెన్ చేసి, టూల్స్‌లో క్యాటలాగ్ ఎంచుకోండి. ఈరోజే ప్రారంభించండి!",
                   "subtitle_te": "Ippude mee catalog create cheyyandi",
+                  "subtitle_native_te": "ఈరోజే మీ క్యాటలాగ్ ప్రారంభించండి",
                   "board": {
                     "headline": "Start your catalog today",
                     "elements": [{"text": "Tools"}, {"text": "Catalog"}]

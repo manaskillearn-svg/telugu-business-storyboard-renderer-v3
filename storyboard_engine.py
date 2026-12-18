@@ -19,7 +19,7 @@ BASE_URL = os.getenv(
 MODEL = os.getenv("LLM_MODEL", "auto")
 API_KEY = os.getenv("LLM_API_KEY", "").strip()
 
-VERSION = "3.5.0"
+VERSION = "3.6.0"
 
 TELUGU_SCRIPT = re.compile(r"[\u0C00-\u0C7F]")
 
@@ -292,6 +292,17 @@ def _fallback(req: StoryboardRequest) -> dict[str, Any]:
         },
     ]
 
+    # Native Telugu captions are intentionally shorter than narration.
+    native_captions = [
+        "మీ వ్యాపారాన్ని పరిచయం చేయండి",
+        "కస్టమర్ల సమస్యను అర్థం చేసుకోండి",
+        "మీకు సరైన పరిష్కారం",
+        "సులభమైన అనుభవం",
+        "ఈరోజే సంప్రదించండి",
+    ]
+    for scene, caption in zip(scenes, native_captions):
+        scene["subtitle_native_te"] = caption
+
     return {
         "version": VERSION,
         "style": "illustrated_storytelling",
@@ -509,6 +520,9 @@ def _normalise(
             scene.get("subtitle_te", "") or dialogue,
             "Mee business tho munduku vellandi!",
         )
+        subtitle_native = str(scene.get("subtitle_native_te") or "").strip()
+        if not _has_telugu_script(subtitle_native):
+            subtitle_native = ""
 
         headline = _safe_visible_text(
             board.get("headline", ""),
@@ -534,6 +548,7 @@ def _normalise(
             "dialogue_te": dialogue,
             "dialogue_voice_te": dialogue_voice,
             "subtitle_te": subtitle,
+            "subtitle_native_te": subtitle_native,
             "board": {
                 "headline": headline,
                 "elements": clean_elements,
@@ -599,6 +614,8 @@ LANGUAGE REQUIREMENTS - VERY IMPORTANT:
 - All dialogue_te must be natural Roman Telugu for visible text.
 - All dialogue_voice_te must contain the same spoken narration in natural Telugu Unicode script, not transliteration, for the Telugu neural voice.
 - All subtitle_te must be natural Roman Telugu.
+- Every scene must also include subtitle_native_te: a short, accurate Telugu Unicode caption (not the full spoken paragraph), ideally 3–8 words.
+- Keep subtitle_native_te faithful to the scene's spoken Telugu line; do not invent new claims.
 - All board.headline text must be natural Roman Telugu.
 - All board.elements text must be natural Roman Telugu.
 - Use English letters only for all visible video text.
@@ -711,6 +728,7 @@ JSON STRUCTURE:
       "transition": "quick_illustrated_reveal",
       "dialogue_te": "Mee business ni customers ki parichayam cheyyandi!",
       "subtitle_te": "Mee business - Mee success",
+      "subtitle_native_te": "మీ వ్యాపారాన్ని పరిచయం చేయండి",
       "board": {{
         "headline": "Mee Business",
         "elements": [
